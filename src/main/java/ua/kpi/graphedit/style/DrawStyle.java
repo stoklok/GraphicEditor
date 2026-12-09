@@ -1,4 +1,3 @@
 package ua.kpi.graphedit.style;
 
-public class DrawStyle {
-}
+public record DrawStyle(int color, int lineWidth, boolean fill, String font) { }
