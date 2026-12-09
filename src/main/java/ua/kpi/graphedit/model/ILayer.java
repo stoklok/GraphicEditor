@@ -10,6 +10,8 @@ public interface ILayer extends Cloneable {
     boolean isLocked();
     void setLocked(boolean locked);
     boolean isVisible();
+    void setVisible(boolean visible);
     int getOpacity();
+    void setOpacity(int opacity);
     ILayer clone();
 }

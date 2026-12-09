@@ -24,7 +24,7 @@ public abstract class AbstractLayer implements ILayer {
     @Override public boolean isLocked() { return locked; }
     @Override public void setLocked(boolean locked) { this.locked = locked; }
     @Override public boolean isVisible() { return visible; }
-    public void setVisible(boolean visible) { this.visible = visible; }
+    @Override public void setVisible(boolean visible) { this.visible = visible; }
     @Override public int getOpacity() { return opacity; }
-    public void setOpacity(int opacity) { this.opacity = opacity; }
+    @Override public void setOpacity(int opacity) { this.opacity = opacity; }
 }

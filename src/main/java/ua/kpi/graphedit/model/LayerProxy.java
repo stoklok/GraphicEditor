@@ -61,14 +61,14 @@ public class LayerProxy implements ILayer {
 
     @Override public boolean isVisible() { return visible; }
 
-    public void setVisible(boolean visible) {
+    @Override public void setVisible(boolean visible) {
         this.visible = visible;
         if (real != null) real.setVisible(visible);
     }
 
     @Override public int getOpacity() { return opacity; }
 
-    public void setOpacity(int opacity) {
+    @Override public void setOpacity(int opacity) {
         this.opacity = opacity;
         if (real != null) real.setOpacity(opacity);
     }
