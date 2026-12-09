@@ -1,28 +1,103 @@
 package ua.kpi.graphedit.service;
 
+import ua.kpi.graphedit.db.DataAccessException;
+import ua.kpi.graphedit.db.DatabaseContext;
+import ua.kpi.graphedit.db.LayerRepository;
+import ua.kpi.graphedit.db.LayerRepository.LayerRecord;
+import ua.kpi.graphedit.db.ProjectRepository;
+import ua.kpi.graphedit.db.ProjectRepository.ProjectInfo;
+import ua.kpi.graphedit.model.ILayer;
+import ua.kpi.graphedit.model.LayerProxy;
+import ua.kpi.graphedit.model.Project;
 import ua.kpi.graphedit.model.RasterLayer;
+import ua.kpi.graphedit.soa.EventBus;
 import ua.kpi.graphedit.soa.IService;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Optional;
 
 public class StorageService implements IService {
-    private final Map<Integer, int[]> layerImages = new HashMap<>();
+    private final DatabaseContext db;
+    private final EventBus bus;
+    private final ProjectRepository projects;
+    private final LayerRepository layers;
     private int loadCount;
+
+    public StorageService(DatabaseContext db, EventBus bus) {
+        this.db = db;
+        this.bus = bus;
+        this.projects = new ProjectRepository(db);
+        this.layers = new LayerRepository(db);
+    }
 
     @Override public String name() { return "StorageService"; }
     @Override public void start() { }
-    @Override public void stop() { layerImages.clear(); }
+    @Override public void stop() { }
 
-    public void saveLayerSize(int id, int w, int h, int fill) {
-        layerImages.put(id, new int[]{w, h, fill});
+    public long saveProject(Project project) {
+
+        for (ILayer layer : project.getLayers()) {
+            if (layer instanceof LayerProxy proxy) {
+                proxy.unwrap();
+            }
+        }
+        boolean isNew = project.getId() == 0;
+        try {
+            db.inTransaction(c -> {
+                if (isNew) {
+                    projects.insert(project);
+                } else {
+                    projects.touch(project.getId());
+                    layers.deleteByProject(project.getId());
+                }
+                int position = 0;
+                for (ILayer layer : project.getLayers()) {
+                    layers.insert(project.getId(), position++, layer);
+                }
+            });
+        } catch (SQLException e) {
+            if (isNew) project.setId(0);
+            throw new DataAccessException("Не вдалося зберегти проєкт «" + project.getName() + "»", e);
+        } catch (RuntimeException e) {
+            if (isNew) project.setId(0);
+            throw e;
+        }
+        bus.publish("project.saved", project.getName());
+        return project.getId();
     }
 
-    public RasterLayer loadLayer(int id, String name) {
+    public Optional<Project> openProject(long id) {
+        Optional<Project> found = projects.findById(id);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        Project project = found.get();
+        for (LayerRecord r : layers.findByProject(id)) {
+            if ("TEXT".equals(r.type())) {
+                project.addLayer(layers.load(r, project.getWidth(), project.getHeight()));
+            } else {
+                LayerProxy proxy = new LayerProxy(r.id(), r.name(), this);
+                proxy.setLocked(r.locked());
+                proxy.setVisible(r.visible());
+                proxy.setOpacity(r.opacity());
+                project.addLayer(proxy);
+            }
+        }
+        bus.publish("project.opened", project.getName());
+        return Optional.of(project);
+    }
+
+    public RasterLayer loadLayer(long layerId) {
+        LayerRecord record = layers.findById(layerId)
+                .orElseThrow(() -> new DataAccessException("Шар " + layerId + " не знайдено", null));
         loadCount++;
-        int[] d = layerImages.get(id);
-        return new RasterLayer(name, d[0], d[1], d[2]);
+        return (RasterLayer) layers.load(record, 0, 0);
     }
 
     public int loadCount() { return loadCount; }
+
+    public List<ProjectInfo> listProjects() { return projects.findAll(); }
+
+    public void deleteProject(long id) { projects.delete(id); }
 }

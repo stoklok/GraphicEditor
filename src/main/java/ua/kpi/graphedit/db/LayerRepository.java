@@ -13,6 +13,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class LayerRepository {
     private static final String INSERT_LAYER =
@@ -23,6 +24,9 @@ public class LayerRepository {
     private static final String SELECT_BY_PROJECT =
             "SELECT id, name, type, position, opacity, visible, locked, effects, text_content, font "
                     + "FROM Layers WHERE project_id = ? ORDER BY position";
+    private static final String SELECT_BY_ID =
+            "SELECT id, name, type, position, opacity, visible, locked, effects, text_content, font "
+                    + "FROM Layers WHERE id = ?";
     private static final String SELECT_IMAGE =
             "SELECT width, height, pixels FROM LayerImages WHERE layer_id = ?";
     private static final String DELETE_BY_PROJECT = "DELETE FROM Layers WHERE project_id = ?";
@@ -84,16 +88,31 @@ public class LayerRepository {
             ps.setLong(1, projectId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    result.add(new LayerRecord(rs.getLong("id"), rs.getString("name"), rs.getString("type"),
-                            rs.getInt("position"), rs.getInt("opacity"), rs.getInt("visible") == 1,
-                            rs.getInt("locked") == 1, rs.getString("effects"),
-                            rs.getString("text_content"), rs.getString("font")));
+                    result.add(readRecord(rs));
                 }
             }
             return result;
         } catch (SQLException e) {
             throw new DataAccessException("Не вдалося прочитати шари проєкту " + projectId, e);
         }
+    }
+
+    public Optional<LayerRecord> findById(long layerId) {
+        try (PreparedStatement ps = db.connection().prepareStatement(SELECT_BY_ID)) {
+            ps.setLong(1, layerId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(readRecord(rs)) : Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Не вдалося прочитати шар " + layerId, e);
+        }
+    }
+
+    private static LayerRecord readRecord(ResultSet rs) throws SQLException {
+        return new LayerRecord(rs.getLong("id"), rs.getString("name"), rs.getString("type"),
+                rs.getInt("position"), rs.getInt("opacity"), rs.getInt("visible") == 1,
+                rs.getInt("locked") == 1, rs.getString("effects"),
+                rs.getString("text_content"), rs.getString("font"));
     }
 
     public ILayer load(LayerRecord r, int canvasWidth, int canvasHeight) {
