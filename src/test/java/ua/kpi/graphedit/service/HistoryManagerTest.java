@@ -16,7 +16,7 @@ class HistoryManagerTest {
 
     @Test
     void undoAndRedoReturnCommandsInOrder() {
-        HistoryManager h = new HistoryManager();
+        HistoryManager<DrawCommand> h = new HistoryManager<>();
         h.push(cmd(1));
         h.push(cmd(2));
         assertEquals(cmd(2), h.undo().orElseThrow());
@@ -27,7 +27,7 @@ class HistoryManagerTest {
 
     @Test
     void emptyHistoryGivesNothing() {
-        HistoryManager h = new HistoryManager();
+        HistoryManager<DrawCommand> h = new HistoryManager<>();
         assertTrue(h.undo().isEmpty());
         assertTrue(h.redo().isEmpty());
         assertFalse(h.canUndo());
@@ -36,7 +36,7 @@ class HistoryManagerTest {
 
     @Test
     void pushClearsRedo() {
-        HistoryManager h = new HistoryManager();
+        HistoryManager<DrawCommand> h = new HistoryManager<>();
         h.push(cmd(1));
         h.undo();
         assertTrue(h.canRedo());
@@ -46,7 +46,7 @@ class HistoryManagerTest {
 
     @Test
     void oldestCommandsAreDroppedAboveLimit() {
-        HistoryManager h = new HistoryManager(2);
+        HistoryManager<DrawCommand> h = new HistoryManager<>(2);
         h.push(cmd(1));
         h.push(cmd(2));
         h.push(cmd(3));
@@ -58,7 +58,7 @@ class HistoryManagerTest {
 
     @Test
     void clearEmptiesBothStacks() {
-        HistoryManager h = new HistoryManager();
+        HistoryManager<DrawCommand> h = new HistoryManager<>();
         h.push(cmd(1));
         h.undo();
         h.clear();

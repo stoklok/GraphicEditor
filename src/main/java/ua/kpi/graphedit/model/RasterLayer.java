@@ -50,6 +50,11 @@ public class RasterLayer extends AbstractLayer {
         applyEffect(type.name(), type.factory());
     }
 
+    public void clearEffects() {
+        source = base;
+        effectNames.clear();
+    }
+
     public RasterImage base() { return base; }
 
     public List<String> effects() { return List.copyOf(effectNames); }

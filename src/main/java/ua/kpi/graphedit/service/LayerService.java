@@ -46,12 +46,12 @@ public class LayerService implements IService {
     public ILayer addRaster(String name) {
         Project p = projects.requireCurrent();
         ILayer layer = new RasterLayer(requireName(name), p.getWidth(), p.getHeight(), 0);
-        return push(layer);
+        return addLayer(layer);
     }
 
     public ILayer addText(String name, String text) {
         Project p = projects.requireCurrent();
-        return push(new TextLayer(requireName(name), p.getWidth(), p.getHeight(), text));
+        return addLayer(new TextLayer(requireName(name), p.getWidth(), p.getHeight(), text));
     }
 
     public ILayer duplicate(int index) {
@@ -100,7 +100,7 @@ public class LayerService implements IService {
         changed();
     }
 
-    private ILayer push(ILayer layer) {
+    public ILayer addLayer(ILayer layer) {
         projects.requireCurrent().addLayer(layer);
         selected = layer;
         changed();
@@ -124,6 +124,10 @@ public class LayerService implements IService {
             throw new IllegalArgumentException("Назва шару не може бути порожньою");
         }
         return name.trim();
+    }
+
+    public void notifyChanged() {
+        changed();
     }
 
     private void changed() {

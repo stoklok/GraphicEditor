@@ -1,16 +1,14 @@
 package ua.kpi.graphedit.service;
 
-import ua.kpi.graphedit.style.DrawCommand;
-
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Optional;
 
-public class HistoryManager {
+public class HistoryManager<T> {
     public static final int DEFAULT_LIMIT = 100;
 
-    private final Deque<DrawCommand> undoStack = new ArrayDeque<>();
-    private final Deque<DrawCommand> redoStack = new ArrayDeque<>();
+    private final Deque<T> undoStack = new ArrayDeque<>();
+    private final Deque<T> redoStack = new ArrayDeque<>();
     private final int limit;
 
     public HistoryManager() {
@@ -24,7 +22,7 @@ public class HistoryManager {
         this.limit = limit;
     }
 
-    public void push(DrawCommand command) {
+    public void push(T command) {
         undoStack.push(command);
         redoStack.clear();
         if (undoStack.size() > limit) {
@@ -32,20 +30,20 @@ public class HistoryManager {
         }
     }
 
-    public Optional<DrawCommand> undo() {
+    public Optional<T> undo() {
         if (undoStack.isEmpty()) {
             return Optional.empty();
         }
-        DrawCommand command = undoStack.pop();
+        T command = undoStack.pop();
         redoStack.push(command);
         return Optional.of(command);
     }
 
-    public Optional<DrawCommand> redo() {
+    public Optional<T> redo() {
         if (redoStack.isEmpty()) {
             return Optional.empty();
         }
-        DrawCommand command = redoStack.pop();
+        T command = redoStack.pop();
         undoStack.push(command);
         return Optional.of(command);
     }
