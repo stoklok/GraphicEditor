@@ -7,6 +7,7 @@ import java.util.List;
 public class Project {
     public static final int MAX_SIZE = 8000;
 
+    private long id;
     private final String name;
     private final int width;
     private final int height;
@@ -24,6 +25,8 @@ public class Project {
         this.background = background;
     }
 
+    public long getId() { return id; }
+    public void setId(long id) { this.id = id; }
     public String getName() { return name; }
     public int getWidth() { return width; }
     public int getHeight() { return height; }

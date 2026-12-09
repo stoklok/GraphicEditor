@@ -1,6 +1,7 @@
 package ua.kpi.graphedit.model;
 
 import ua.kpi.graphedit.effects.EffectDecorator;
+import ua.kpi.graphedit.effects.EffectType;
 import ua.kpi.graphedit.effects.IRasterImage;
 import ua.kpi.graphedit.effects.RasterImage;
 
@@ -16,6 +17,12 @@ public class RasterLayer extends AbstractLayer {
     public RasterLayer(String name, int width, int height, int fill) {
         super(name);
         this.base = new RasterImage(width, height, fill);
+        this.source = base;
+    }
+
+    public RasterLayer(String name, RasterImage base) {
+        super(name);
+        this.base = base;
         this.source = base;
     }
 
@@ -38,6 +45,12 @@ public class RasterLayer extends AbstractLayer {
         source = effect.apply(source);
         effectNames.add(name);
     }
+
+    public void applyEffect(EffectType type) {
+        applyEffect(type.name(), type.factory());
+    }
+
+    public RasterImage base() { return base; }
 
     public List<String> effects() { return List.copyOf(effectNames); }
 

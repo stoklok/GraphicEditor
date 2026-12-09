@@ -20,6 +20,17 @@ public class RasterImage implements IRasterImage {
         this.pixels = pixels;
     }
 
+    public static RasterImage of(int width, int height, int[] pixels) {
+        if (pixels.length != width * height) {
+            throw new IllegalArgumentException("Розмір масиву не відповідає розмірам зображення");
+        }
+        return new RasterImage(width, height, pixels.clone());
+    }
+
+    public int[] toArray() {
+        return pixels.clone();
+    }
+
     @Override public int width() { return width; }
     @Override public int height() { return height; }
 
