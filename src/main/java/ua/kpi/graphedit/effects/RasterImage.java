@@ -1,4 +1,37 @@
 package ua.kpi.graphedit.effects;
 
+import java.util.Arrays;
+
 public class RasterImage implements IRasterImage {
+    private final int width;
+    private final int height;
+    private final int[] pixels;
+
+    public RasterImage(int width, int height, int fill) {
+        this.width = width;
+        this.height = height;
+        this.pixels = new int[width * height];
+        Arrays.fill(pixels, fill);
+    }
+
+    private RasterImage(int width, int height, int[] pixels) {
+        this.width = width;
+        this.height = height;
+        this.pixels = pixels;
+    }
+
+    @Override public int width() { return width; }
+    @Override public int height() { return height; }
+
+    @Override public int getPixel(int x, int y) {
+        return pixels[y * width + x];
+    }
+
+    public void setPixel(int x, int y, int argb) {
+        pixels[y * width + x] = argb;
+    }
+
+    @Override public IRasterImage duplicate() {
+        return new RasterImage(width, height, pixels.clone());
+    }
 }
