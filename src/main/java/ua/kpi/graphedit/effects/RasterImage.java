@@ -6,6 +6,7 @@ public class RasterImage implements IRasterImage {
     private final int width;
     private final int height;
     private final int[] pixels;
+    private long version;
 
     public RasterImage(int width, int height, int fill) {
         this.width = width;
@@ -38,8 +39,11 @@ public class RasterImage implements IRasterImage {
         return pixels[y * width + x];
     }
 
+    @Override public long version() { return version; }
+
     public void setPixel(int x, int y, int argb) {
         pixels[y * width + x] = argb;
+        version++;
     }
 
     @Override public IRasterImage duplicate() {

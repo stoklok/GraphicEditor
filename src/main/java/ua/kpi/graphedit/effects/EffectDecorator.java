@@ -15,6 +15,7 @@ public abstract class EffectDecorator implements IRasterImage {
 
     @Override public int width() { return inner.width(); }
     @Override public int height() { return inner.height(); }
+    @Override public long version() { return inner.version(); }
 
     @Override public int getPixel(int x, int y) {
         return transform(inner.getPixel(x, y));

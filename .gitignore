@@ -1,6 +1,7 @@
 target/
 *.class
 *.log
+hs_err_pid*
 *.db
 *.sqlite
 

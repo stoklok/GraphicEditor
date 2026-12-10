@@ -62,4 +62,30 @@ class EffectsTest {
         assertEquals(0xFF667795, copy.getPixel(1, 1));
         assertNotEquals(copy.getPixel(1, 1), chain.getPixel(1, 1));
     }
+
+    @Test
+    void blurSeesChangesOfBaseImage() {
+        RasterImage base = new RasterImage(3, 3, 0xFF000000);
+        BlurEffect blur = new BlurEffect(base);
+        assertEquals(0xFF000000, blur.getPixel(1, 1));
+        base.setPixel(1, 1, 0xFFFFFFFF);
+        assertEquals(0xFF1C1C1C, blur.getPixel(1, 1));
+    }
+
+    @Test
+    void stackedBlursStayFast() {
+        RasterImage base = new RasterImage(600, 600, 0xFF336699);
+        IRasterImage chain = base;
+        for (int i = 0; i < 6; i++) {
+            chain = new BlurEffect(chain);
+        }
+        long start = System.nanoTime();
+        for (int y = 0; y < 600; y += 7) {
+            for (int x = 0; x < 600; x += 7) {
+                chain.getPixel(x, y);
+            }
+        }
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 3000);
+        assertEquals(0xFF336699, chain.getPixel(300, 300));
+    }
 }
