@@ -29,6 +29,16 @@ public class ToolPanel extends JPanel {
         TOOLS.put(DrawingService.TEXT, "Текст");
     }
 
+    private static final Map<String, Integer> HOTKEYS = new LinkedHashMap<>();
+    static {
+        HOTKEYS.put(DrawingService.PENCIL, java.awt.event.KeyEvent.VK_P);
+        HOTKEYS.put(DrawingService.ERASER, java.awt.event.KeyEvent.VK_E);
+        HOTKEYS.put(DrawingService.LINE, java.awt.event.KeyEvent.VK_L);
+        HOTKEYS.put(DrawingService.RECT, java.awt.event.KeyEvent.VK_R);
+        HOTKEYS.put(DrawingService.ELLIPSE, java.awt.event.KeyEvent.VK_O);
+        HOTKEYS.put(DrawingService.TEXT, java.awt.event.KeyEvent.VK_T);
+    }
+
     private static final String[] FONTS = {"SansSerif", "Serif", "Monospaced", "Arial", "Times New Roman", "Verdana"};
 
     private final CanvasView canvas;
@@ -47,6 +57,7 @@ public class ToolPanel extends JPanel {
         ButtonGroup group = new ButtonGroup();
         for (Map.Entry<String, String> tool : TOOLS.entrySet()) {
             JToggleButton button = new JToggleButton(tool.getValue());
+            button.setToolTipText(tool.getValue() + " (" + java.awt.event.KeyEvent.getKeyText(HOTKEYS.get(tool.getKey())) + ")");
             button.addActionListener(e -> select(tool.getKey()));
             group.add(button);
             grid.add(button);
@@ -93,6 +104,19 @@ public class ToolPanel extends JPanel {
     }
 
     public String selectedTool() { return canvas.getTool(); }
+
+    public void installHotkeys(javax.swing.JComponent target) {
+        javax.swing.InputMap inputs = target.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        javax.swing.ActionMap actions = target.getActionMap();
+        for (Map.Entry<String, Integer> hotkey : HOTKEYS.entrySet()) {
+            String tool = hotkey.getKey();
+            String id = "tool-" + tool;
+            inputs.put(javax.swing.KeyStroke.getKeyStroke(hotkey.getValue(), 0), id);
+            actions.put(id, new javax.swing.AbstractAction() {
+                @Override public void actionPerformed(java.awt.event.ActionEvent e) { select(tool); }
+            });
+        }
+    }
 
     private static Component left(javax.swing.JComponent c) {
         c.setAlignmentX(Component.LEFT_ALIGNMENT);

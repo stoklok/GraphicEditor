@@ -36,13 +36,15 @@ public class StorageService implements IService {
     @Override public void stop() { }
 
     public long saveProject(Project project) {
-
         for (ILayer layer : project.getLayers()) {
             if (layer instanceof LayerProxy proxy) {
                 proxy.unwrap();
             }
         }
         boolean isNew = project.getId() == 0;
+        if (isNew && projects.findByName(project.getName()).isPresent()) {
+            throw new IllegalArgumentException("Проєкт з назвою «" + project.getName() + "» уже існує");
+        }
         try {
             db.inTransaction(c -> {
                 if (isNew) {

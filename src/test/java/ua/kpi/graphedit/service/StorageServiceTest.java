@@ -132,6 +132,15 @@ class StorageServiceTest {
     }
 
     @Test
+    void duplicateProjectNameIsRejectedWithClearMessage() {
+        storage.saveProject(sample());
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> storage.saveProject(sample()));
+        assertEquals("Проєкт з назвою «Малюнок» уже існує", e.getMessage());
+        assertEquals(1, storage.listProjects().size());
+    }
+
+    @Test
     void listAndDelete() {
         long id = storage.saveProject(sample());
         assertEquals(1, storage.listProjects().size());

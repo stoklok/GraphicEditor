@@ -1,15 +1,21 @@
 package ua.kpi.graphedit.ui;
 
+import ua.kpi.graphedit.db.ProjectRepository.ProjectInfo;
 import ua.kpi.graphedit.effects.EffectType;
 import ua.kpi.graphedit.model.Project;
 import ua.kpi.graphedit.service.DrawingService;
 import ua.kpi.graphedit.service.EffectService;
+import ua.kpi.graphedit.service.FileService;
 import ua.kpi.graphedit.service.LayerService;
 import ua.kpi.graphedit.service.ProjectService;
 import ua.kpi.graphedit.soa.EventBus;
 import ua.kpi.graphedit.soa.ServiceRegistry;
 
 import javax.swing.AbstractAction;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.JList;
+import javax.swing.JOptionPane;
+import javax.swing.ListSelectionModel;
 import javax.swing.BorderFactory;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -21,12 +27,19 @@ import javax.swing.JScrollPane;
 import javax.swing.KeyStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 public class MainWindow extends JFrame {
     private static final String TITLE = "Графічний редактор";
@@ -36,6 +49,7 @@ public class MainWindow extends JFrame {
     private final LayerService layers;
     private final DrawingService drawing;
     private final EffectService effects;
+    private final FileService files;
     private final EventBus bus;
     private final Runnable onClose;
 
@@ -47,6 +61,9 @@ public class MainWindow extends JFrame {
     private final JLabel info = new JLabel(" ");
 
     private final JMenuItem saveItem = new JMenuItem();
+    private final JMenuItem closeItem = new JMenuItem();
+    private final JMenuItem importItem = new JMenuItem();
+    private final JMenuItem exportItem = new JMenuItem();
     private final JMenuItem undoItem = new JMenuItem();
     private final JMenuItem redoItem = new JMenuItem();
     private final JMenu effectsMenu = new JMenu("Ефекти");
@@ -61,6 +78,7 @@ public class MainWindow extends JFrame {
         this.layers = registry.get("LayerService", LayerService.class);
         this.drawing = registry.get("DrawingService", DrawingService.class);
         this.effects = registry.get("EffectService", EffectService.class);
+        this.files = registry.get("FileService", FileService.class);
 
         canvas = new CanvasView(projects, layers, drawing, bus);
         tools = new ToolPanel(canvas, drawing);
@@ -78,6 +96,7 @@ public class MainWindow extends JFrame {
         add(west, BorderLayout.WEST);
         add(new LayerPanel(layers, projects, bus), BorderLayout.EAST);
 
+        tools.installHotkeys(getRootPane());
         subscribe();
         refresh();
 
@@ -99,9 +118,20 @@ public class MainWindow extends JFrame {
         JMenuBar bar = new JMenuBar();
 
         JMenu file = new JMenu("Файл");
-        file.add(item("Новий", KeyStroke.getKeyStroke(KeyEvent.VK_N, mask), this::newProject));
+        file.add(item("Новий…", KeyStroke.getKeyStroke(KeyEvent.VK_N, mask), this::newProject));
+        file.add(item("Відкрити…", KeyStroke.getKeyStroke(KeyEvent.VK_O, mask), this::openProject));
         configure(saveItem, "Зберегти", KeyStroke.getKeyStroke(KeyEvent.VK_S, mask), this::save);
         file.add(saveItem);
+        file.add(item("Видалити проєкт…", null, this::deleteProject));
+        configure(closeItem, "Закрити проєкт", KeyStroke.getKeyStroke(KeyEvent.VK_W, mask), () -> projects.close());
+        file.add(closeItem);
+        file.addSeparator();
+        file.add(item("Відкрити зображення як проєкт…", KeyStroke.getKeyStroke(KeyEvent.VK_O, mask | InputEvent.SHIFT_DOWN_MASK),
+                this::openImageAsProject));
+        configure(importItem, "Імпорт зображення як шар…", KeyStroke.getKeyStroke(KeyEvent.VK_I, mask), this::importAsLayer);
+        file.add(importItem);
+        configure(exportItem, "Експорт…", KeyStroke.getKeyStroke(KeyEvent.VK_E, mask), this::export);
+        file.add(exportItem);
         file.addSeparator();
         file.add(item("Вийти", KeyStroke.getKeyStroke(KeyEvent.VK_Q, mask), this::exit));
         bar.add(file);
@@ -159,8 +189,101 @@ public class MainWindow extends JFrame {
     }
 
     private void newProject() {
-        untitledCounter++;
-        run(() -> projects.createProject("Без назви " + untitledCounter, 800, 600, "#FFFFFF"));
+        NewProjectDialog.ask(this, freeProjectName()).ifPresent(r ->
+                run(() -> projects.createProject(r.name(), r.width(), r.height(), r.background())));
+    }
+
+    private String freeProjectName() {
+        Set<String> taken = new HashSet<>();
+        try {
+            projects.list().forEach(info -> taken.add(info.name()));
+        } catch (RuntimeException e) {
+        }
+        String candidate;
+        do {
+            untitledCounter++;
+            candidate = "Без назви " + untitledCounter;
+        } while (taken.contains(candidate));
+        return candidate;
+    }
+
+    private void openProject() {
+        run(() -> chooseProject("Відкрити проєкт").ifPresent(info -> {
+            if (projects.open(info.id()).isEmpty()) {
+                show("Проєкт «" + info.name() + "» не знайдено", true);
+            }
+        }));
+    }
+
+    private void deleteProject() {
+        run(() -> chooseProject("Видалити проєкт").ifPresent(info -> {
+            int answer = JOptionPane.showConfirmDialog(this, "Видалити проєкт «" + info.name() + "» безповоротно?",
+                    "Видалення", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+            if (answer == JOptionPane.YES_OPTION) {
+                projects.delete(info.id());
+                show("Проєкт «" + info.name() + "» видалено", false);
+            }
+        }));
+    }
+
+    private Optional<ProjectInfo> chooseProject(String title) {
+        List<ProjectInfo> all = projects.list();
+        if (all.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Збережених проєктів ще немає", title, JOptionPane.INFORMATION_MESSAGE);
+            return Optional.empty();
+        }
+        JList<ProjectInfo> list = new JList<>(all.toArray(new ProjectInfo[0]));
+        list.setCellRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> l, Object value, int i, boolean sel, boolean foc) {
+                super.getListCellRendererComponent(l, value, i, sel, foc);
+                ProjectInfo p = (ProjectInfo) value;
+                setText(p.name() + "  —  " + p.width() + " × " + p.height() + "  (" + p.updatedAt() + ")");
+                return this;
+            }
+        });
+        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        list.setSelectedIndex(0);
+        JScrollPane pane = new JScrollPane(list);
+        pane.setPreferredSize(new Dimension(420, 220));
+        int answer = JOptionPane.showConfirmDialog(this, pane, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        return answer == JOptionPane.OK_OPTION ? Optional.ofNullable(list.getSelectedValue()) : Optional.empty();
+    }
+
+    private void openImageAsProject() {
+        ExportDialog.chooseImage(this, "Відкрити зображення").ifPresent(file -> run(() -> {
+            try {
+                files.importAsProject(file);
+            } catch (IOException e) {
+                throw new IllegalStateException("Не вдалося відкрити зображення: " + e.getMessage(), e);
+            }
+        }));
+    }
+
+    private void importAsLayer() {
+        ExportDialog.chooseImage(this, "Імпорт зображення як шар").ifPresent(file -> run(() -> {
+            try {
+                files.importAsLayer(file);
+                show("Зображення додано як новий шар", false);
+            } catch (IOException e) {
+                throw new IllegalStateException("Не вдалося імпортувати зображення: " + e.getMessage(), e);
+            }
+        }));
+    }
+
+    private void export() {
+        String defaultName = projects.requireCurrent().getName();
+        ExportDialog.ask(this, defaultName).ifPresent(r -> run(() -> {
+            try {
+                if (r.layerOnly()) {
+                    files.exportLayer(r.file(), layers.activeIndex(), FileService.formatByName(r.format()));
+                } else {
+                    files.exportProject(r.file(), FileService.formatByName(r.format()));
+                }
+                show("Експортовано: " + r.file(), false);
+            } catch (IOException e) {
+                throw new IllegalStateException("Не вдалося записати файл: " + e.getMessage(), e);
+            }
+        }));
     }
 
     private void save() {
@@ -213,6 +336,9 @@ public class MainWindow extends JFrame {
     private void refresh() {
         boolean open = projects.hasCurrent();
         saveItem.setEnabled(open);
+        closeItem.setEnabled(open);
+        importItem.setEnabled(open);
+        exportItem.setEnabled(open);
         effectsMenu.setEnabled(open);
         undoItem.setEnabled(drawing.canUndo());
         redoItem.setEnabled(drawing.canRedo());

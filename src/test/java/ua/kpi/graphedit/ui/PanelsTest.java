@@ -94,6 +94,20 @@ class PanelsTest {
     }
 
     @Test
+    void hotkeysSelectTools() {
+        javax.swing.JPanel target = new javax.swing.JPanel();
+        toolPanel.installHotkeys(target);
+        javax.swing.InputMap inputs = target.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        Object id = inputs.get(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_L, 0));
+        assertNotNull(id);
+        target.getActionMap().get(id).actionPerformed(null);
+        assertEquals(DrawingService.LINE, canvas.getTool());
+        Object ellipse = inputs.get(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_O, 0));
+        target.getActionMap().get(ellipse).actionPerformed(null);
+        assertEquals(DrawingService.ELLIPSE, canvas.getTool());
+    }
+
+    @Test
     void pickingColourSetsOpaqueDrawingColour() {
         palette.pick(0x3C78C8);
         assertEquals(0xFF3C78C8, drawing.style().color());
