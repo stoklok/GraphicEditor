@@ -46,6 +46,7 @@ public class LayerRepository {
         boolean raster = real instanceof RasterLayer;
         String effects = raster ? String.join(",", ((RasterLayer) real).effects()) : "";
         String text = real instanceof TextLayer t ? t.getText() : null;
+        String font = real instanceof TextLayer t ? t.spec().encodeFont() : null;
         try (PreparedStatement ps = db.connection().prepareStatement(INSERT_LAYER, Statement.RETURN_GENERATED_KEYS)) {
             ps.setLong(1, projectId);
             ps.setString(2, layer.getName());
@@ -56,7 +57,7 @@ public class LayerRepository {
             ps.setInt(7, layer.isLocked() ? 1 : 0);
             ps.setString(8, effects);
             ps.setString(9, text);
-            ps.setString(10, null);
+            ps.setString(10, font);
             ps.executeUpdate();
             long id;
             try (ResultSet keys = ps.getGeneratedKeys()) {
@@ -117,7 +118,8 @@ public class LayerRepository {
 
     public ILayer load(LayerRecord r, int canvasWidth, int canvasHeight) {
         if ("TEXT".equals(r.type())) {
-            TextLayer layer = new TextLayer(r.name(), canvasWidth, canvasHeight, r.textContent());
+            TextLayer layer = new TextLayer(r.name(), canvasWidth, canvasHeight,
+                    ua.kpi.graphedit.model.TextSpec.decode(r.textContent(), r.font()));
             applyCommon(layer, r);
             return layer;
         }

@@ -34,6 +34,7 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
+import java.awt.image.BufferedImage;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
@@ -73,6 +74,7 @@ public class MainWindow extends JFrame {
     private final JMenuItem exportItem = new JMenuItem();
     private final JMenuItem undoItem = new JMenuItem();
     private final JMenuItem redoItem = new JMenuItem();
+    private final JMenuItem journalItem = new JMenuItem();
     private final JMenu effectsMenu = new JMenu("Ефекти");
     private final JMenu layerMenu = new JMenu("Шар");
     private final ColorPalette palette;
@@ -163,6 +165,9 @@ public class MainWindow extends JFrame {
         });
         edit.add(undoItem);
         edit.add(redoItem);
+        edit.addSeparator();
+        configure(journalItem, "Журнал дій…", null, this::showJournal);
+        edit.add(journalItem);
         bar.add(edit);
 
         layerMenu.add(item("Додати шар", null, layerPanel::addRaster));
@@ -171,6 +176,9 @@ public class MainWindow extends JFrame {
                 layerPanel::mergeDown));
         layerMenu.add(item("Перейменувати…", null, layerPanel::rename));
         layerMenu.add(item("Видалити", null, layerPanel::delete));
+        layerMenu.addSeparator();
+        layerMenu.add(item("Редагувати текст…", null, layerPanel::editText));
+        layerMenu.add(item("Растеризувати текстовий шар", null, layerPanel::rasterize));
         layerMenu.addSeparator();
         layerMenu.add(item("Перемістити вище", KeyStroke.getKeyStroke(KeyEvent.VK_CLOSE_BRACKET, mask), () -> layerPanel.move(1)));
         layerMenu.add(item("Перемістити нижче", KeyStroke.getKeyStroke(KeyEvent.VK_OPEN_BRACKET, mask), () -> layerPanel.move(-1)));
@@ -402,7 +410,19 @@ public class MainWindow extends JFrame {
     }
 
     private void applyEffect(EffectType type) {
-        run(() -> effects.apply(type));
+        try {
+            BufferedImage[] images = effects.preview(type, 220);
+            if (EffectPreviewDialog.confirm(this, type.label(), images[0], images[1])) {
+                effects.apply(type);
+            }
+        } catch (RuntimeException e) {
+            bus.publish("error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+        }
+    }
+
+    private void showJournal() {
+        Project p = projects.requireCurrent();
+        JournalDialog.show(this, p.getName(), p.getJournal());
     }
 
     private void requestExit() {
@@ -455,12 +475,19 @@ public class MainWindow extends JFrame {
             show(String.format("Піпетка: #%06X", argb & 0xFFFFFF), false);
         });
         canvas.setMessageListener(text -> show(text, false));
-        bus.subscribe("layer.merged", name -> drawing.clearHistory());
     }
 
     private void show(String text, boolean error) {
         message.setForeground(error ? new Color(0xB00020) : Color.DARK_GRAY);
         message.setText(text);
+    }
+
+    private static String withDescription(String title, String description) {
+        if (description.isEmpty()) {
+            return title;
+        }
+        String shortText = description.length() > 40 ? description.substring(0, 37) + "…" : description;
+        return title + ": " + shortText;
     }
 
     private void refresh() {
@@ -473,6 +500,9 @@ public class MainWindow extends JFrame {
         layerMenu.setEnabled(open);
         undoItem.setEnabled(drawing.canUndo());
         redoItem.setEnabled(drawing.canRedo());
+        undoItem.setText(withDescription("Скасувати", open ? layers.history().undoDescription() : ""));
+        redoItem.setText(withDescription("Повторити", open ? layers.history().redoDescription() : ""));
+        journalItem.setEnabled(open);
         if (open) {
             Project p = projects.requireCurrent();
             setTitle((dirty ? "* " : "") + p.getName() + " — " + TITLE);

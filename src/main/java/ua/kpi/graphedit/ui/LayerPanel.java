@@ -2,6 +2,7 @@ package ua.kpi.graphedit.ui;
 
 import ua.kpi.graphedit.model.ILayer;
 import ua.kpi.graphedit.model.TextLayer;
+import ua.kpi.graphedit.model.TextLayer;
 import ua.kpi.graphedit.service.LayerService;
 import ua.kpi.graphedit.service.ProjectService;
 import ua.kpi.graphedit.soa.EventBus;
@@ -115,6 +116,20 @@ public class LayerPanel extends JPanel {
 
     public void mergeDown() {
         run(() -> layers.mergeDown(layers.activeIndex()));
+    }
+
+    public void editText() {
+        run(() -> {
+            int index = layers.activeIndex();
+            if (!(layers.layers().get(index) instanceof TextLayer text)) {
+                throw new IllegalStateException("Активний шар не текстовий");
+            }
+            TextDialog.ask(this, "Редагувати текст", text.spec()).ifPresent(spec -> layers.updateText(index, spec));
+        });
+    }
+
+    public void rasterize() {
+        run(() -> layers.rasterize(layers.activeIndex()));
     }
 
     public void delete() {

@@ -48,6 +48,16 @@ public class HistoryManager<T> {
         return Optional.of(command);
     }
 
+    public Optional<T> peekUndo() { return Optional.ofNullable(undoStack.peek()); }
+
+    public Optional<T> peekRedo() { return Optional.ofNullable(redoStack.peek()); }
+
+    public void replaceTop(T command) {
+        undoStack.pop();
+        undoStack.push(command);
+        redoStack.clear();
+    }
+
     public boolean canUndo() { return !undoStack.isEmpty(); }
     public boolean canRedo() { return !redoStack.isEmpty(); }
     public int size() { return undoStack.size(); }

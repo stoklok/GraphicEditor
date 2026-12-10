@@ -17,7 +17,6 @@ import java.awt.Point;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.util.List;
-import java.util.Optional;
 
 public class DrawingService implements IService {
     public static final String PENCIL = "pencil";
@@ -39,7 +38,6 @@ public class DrawingService implements IService {
 
     private final LayerService layers;
     private final StyleFactory styles;
-    private final HistoryManager<DrawAction> history = new HistoryManager<>();
 
     private int color = 0xFF000000;
     private int lineWidth = 3;
@@ -201,28 +199,14 @@ public class DrawingService implements IService {
                 x, y, x + mask.getWidth() - 1, y + mask.getHeight() - 1, painter, true);
     }
 
-    public boolean undo() {
-        Optional<DrawAction> action = history.undo();
-        action.ifPresent(a -> {
-            a.undo();
-            layers.notifyChanged();
-        });
-        return action.isPresent();
-    }
+    public boolean undo() { return layers.history().undo(); }
 
-    public boolean redo() {
-        Optional<DrawAction> action = history.redo();
-        action.ifPresent(a -> {
-            a.redo();
-            layers.notifyChanged();
-        });
-        return action.isPresent();
-    }
+    public boolean redo() { return layers.history().redo(); }
 
-    public boolean canUndo() { return history.canUndo(); }
-    public boolean canRedo() { return history.canRedo(); }
+    public boolean canUndo() { return layers.history().canUndo(); }
+    public boolean canRedo() { return layers.history().canRedo(); }
 
-    public void clearHistory() { history.clear(); }
+    public void clearHistory() { layers.history().clear(); }
 
     private boolean run(DrawCommand cmd, int minX, int minY, int maxX, int maxY, Painter painter) {
         return run(cmd, minX, minY, maxX, maxY, painter, false);
@@ -243,7 +227,7 @@ public class DrawingService implements IService {
             }
         });
         int[] after = read(raster, x0, y0, w, h);
-        history.push(new DrawAction(cmd, raster, x0, y0, w, h, before, after));
+        layers.history().record(new DrawAction(cmd, raster, x0, y0, w, h, before, after));
         layers.notifyChanged();
         return true;
     }
@@ -259,7 +243,7 @@ public class DrawingService implements IService {
         if (layer instanceof RasterLayer raster) {
             return raster;
         }
-        throw new IllegalStateException("Малювати можна лише на растровому шарі");
+        throw new IllegalStateException("Малювати можна лише на растровому шарі; текстовий шар спершу растеризуйте");
     }
 
     private static int[] read(RasterLayer raster, int x, int y, int w, int h) {

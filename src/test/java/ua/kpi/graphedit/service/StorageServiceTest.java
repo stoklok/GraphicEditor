@@ -148,4 +148,49 @@ class StorageServiceTest {
         assertTrue(storage.listProjects().isEmpty());
         assertTrue(storage.openProject(id).isEmpty());
     }
+
+    @Test
+    void journalAndTextLayerSurviveRoundTrip() {
+        Project p = sample();
+        p.addLayer(new ua.kpi.graphedit.model.TextLayer("Напис", 4, 4,
+                new ua.kpi.graphedit.model.TextSpec("Привіт\nсвіт", "Serif", 18, true, true, 0xFF112233, 1, 2)));
+        p.addJournalEntry(new ua.kpi.graphedit.model.JournalEntry("DRAW", "Лінія на шарі «Фон»", "2026-01-01T10:00:00Z"));
+        p.addJournalEntry(new ua.kpi.graphedit.model.JournalEntry("UNDO", "Скасовано: Лінія", "2026-01-01T10:00:05Z"));
+        long id = storage.saveProject(p);
+
+        Project opened = storage.openProject(id).orElseThrow();
+        assertEquals(2, opened.getJournal().size());
+        assertEquals("DRAW", opened.getJournal().get(0).action());
+        assertEquals("Скасовано: Лінія", opened.getJournal().get(1).description());
+        assertEquals("2026-01-01T10:00:05Z", opened.getJournal().get(1).time());
+        ua.kpi.graphedit.model.TextLayer text = (ua.kpi.graphedit.model.TextLayer) opened.getLayers().get(2);
+        assertEquals("Привіт\nсвіт", text.getText());
+        assertEquals("Serif", text.spec().fontName());
+        assertEquals(18, text.spec().size());
+        assertTrue(text.spec().bold() && text.spec().italic());
+        assertEquals(0xFF112233, text.spec().color());
+        assertEquals(1, text.spec().x());
+    }
+
+    @Test
+    void resavingReplacesJournal() {
+        Project p = sample();
+        p.addJournalEntry(new ua.kpi.graphedit.model.JournalEntry("DRAW", "перша", "2026-01-01T10:00:00Z"));
+        long id = storage.saveProject(p);
+        Project opened = storage.openProject(id).orElseThrow();
+        opened.addJournalEntry(new ua.kpi.graphedit.model.JournalEntry("EFFECT", "друга", "2026-01-01T11:00:00Z"));
+        storage.saveProject(opened);
+        Project again = storage.openProject(id).orElseThrow();
+        assertEquals(2, again.getJournal().size());
+        assertEquals("друга", again.getJournal().get(1).description());
+    }
+
+    @Test
+    void deletingProjectRemovesJournal() {
+        Project p = sample();
+        p.addJournalEntry(new ua.kpi.graphedit.model.JournalEntry("DRAW", "x", "2026-01-01T10:00:00Z"));
+        long id = storage.saveProject(p);
+        storage.deleteProject(id);
+        assertTrue(storage.openProject(id).isEmpty());
+    }
 }

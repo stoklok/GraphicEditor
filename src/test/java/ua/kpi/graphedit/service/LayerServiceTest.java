@@ -177,11 +177,22 @@ class LayerServiceTest {
     }
 
     @Test
-    void mergeDownPublishesMergedEvent() {
-        List<Object> merged = new ArrayList<>();
-        bus.subscribe("layer.merged", merged::add);
-        layers.addRaster("Верх");
+    void mergeDownCanBeUndoneAndRedone() {
+        ILayer top = layers.addRaster("Верх");
+        top.setPixel(1, 1, 0xFFFF0000);
+        ua.kpi.graphedit.model.RasterLayer bottom = (ua.kpi.graphedit.model.RasterLayer) layers.layers().get(0);
+        bottom.applyEffect(ua.kpi.graphedit.effects.EffectType.NEGATIVE);
+        layers.history().clear();
         layers.mergeDown(1);
-        assertEquals(1, merged.size());
+        assertEquals(1, layers.layers().size());
+        assertTrue(layers.history().undo());
+        assertEquals(2, layers.layers().size());
+        assertEquals(java.util.List.of("NEGATIVE"), bottom.effects());
+        assertEquals(0xFFFFFFFF, bottom.base().getPixel(1, 1));
+        assertSame(top, layers.layers().get(1));
+        assertTrue(layers.history().redo());
+        assertEquals(1, layers.layers().size());
+        assertTrue(bottom.effects().isEmpty());
+        assertEquals(0xFFFF0000, bottom.getPixel(1, 1));
     }
 }

@@ -169,6 +169,7 @@ class DrawingServiceTest {
     @Test
     void lockedLayerRejectsDrawing() {
         layers.setLocked(0, true);
+        drawing.clearHistory();
         assertThrows(LayerLockedException.class, () -> drawing.draw(DrawingService.LINE, 0, 0, 5, 5));
         assertEquals(WHITE, px(0, 0));
         assertFalse(drawing.canUndo());

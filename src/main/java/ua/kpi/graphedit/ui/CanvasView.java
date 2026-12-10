@@ -2,6 +2,8 @@ package ua.kpi.graphedit.ui;
 
 import ua.kpi.graphedit.model.ILayer;
 import ua.kpi.graphedit.model.Project;
+import ua.kpi.graphedit.model.TextLayer;
+import ua.kpi.graphedit.model.TextSpec;
 import ua.kpi.graphedit.service.DrawingService;
 import ua.kpi.graphedit.service.LayerService;
 import ua.kpi.graphedit.service.ProjectService;
@@ -242,12 +244,17 @@ public class CanvasView extends JComponent {
     }
 
     private void placeText(Point p) {
-        String text = JOptionPane.showInputDialog(this, "Текст:", "Додати текст", JOptionPane.PLAIN_MESSAGE);
-        if (text == null || text.isBlank()) {
-            return;
-        }
         try {
-            drawing.drawText(text, p.x, p.y, fontSize);
+            ILayer active = layers.active();
+            if (active instanceof TextLayer existing && existing.contains(p.x, p.y)) {
+                TextDialog.ask(this, "Редагувати текст", existing.spec())
+                        .ifPresent(spec -> layers.updateText(layers.activeIndex(), spec));
+                return;
+            }
+            DrawStyle style = drawing.style();
+            TextSpec initial = new TextSpec("", style.font(), fontSize, false, false, style.color(), p.x, p.y);
+            TextDialog.ask(this, "Додати текст", initial).ifPresent(spec ->
+                    layers.addText("Текст " + (layers.layers().size() + 1), spec));
         } catch (RuntimeException ex) {
             reportError(ex);
         }

@@ -2,6 +2,7 @@ package ua.kpi.graphedit.service;
 
 import ua.kpi.graphedit.db.DataAccessException;
 import ua.kpi.graphedit.db.DatabaseContext;
+import ua.kpi.graphedit.db.HistoryRepository;
 import ua.kpi.graphedit.db.LayerRepository;
 import ua.kpi.graphedit.db.LayerRepository.LayerRecord;
 import ua.kpi.graphedit.db.ProjectRepository;
@@ -22,6 +23,7 @@ public class StorageService implements IService {
     private final EventBus bus;
     private final ProjectRepository projects;
     private final LayerRepository layers;
+    private final HistoryRepository journal;
     private int loadCount;
 
     public StorageService(DatabaseContext db, EventBus bus) {
@@ -29,6 +31,7 @@ public class StorageService implements IService {
         this.bus = bus;
         this.projects = new ProjectRepository(db);
         this.layers = new LayerRepository(db);
+        this.journal = new HistoryRepository(db);
     }
 
     @Override public String name() { return "StorageService"; }
@@ -57,6 +60,7 @@ public class StorageService implements IService {
                 for (ILayer layer : project.getLayers()) {
                     layers.insert(project.getId(), position++, layer);
                 }
+                journal.replace(project.getId(), project.getJournal());
             });
         } catch (SQLException e) {
             if (isNew) project.setId(0);
@@ -75,6 +79,7 @@ public class StorageService implements IService {
             return Optional.empty();
         }
         Project project = found.get();
+        journal.findByProject(id).forEach(project::addJournalEntry);
         for (LayerRecord r : layers.findByProject(id)) {
             if ("TEXT".equals(r.type())) {
                 project.addLayer(layers.load(r, project.getWidth(), project.getHeight()));
