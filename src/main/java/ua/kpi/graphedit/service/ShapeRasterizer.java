@@ -26,48 +26,52 @@ final class ShapeRasterizer {
         }
     }
 
-    static void rect(int x1, int y1, int x2, int y2, int width, boolean fill, Plot p) {
+    static void rect(int x1, int y1, int x2, int y2, int width, Plot interior, Plot outline) {
         int minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
         int minY = Math.min(y1, y2), maxY = Math.max(y1, y2);
-        if (fill) {
+        if (interior != null) {
             for (int y = minY; y <= maxY; y++) {
                 for (int x = minX; x <= maxX; x++) {
-                    p.plot(x, y);
+                    interior.plot(x, y);
                 }
             }
         }
-        line(minX, minY, maxX, minY, width, p);
-        line(maxX, minY, maxX, maxY, width, p);
-        line(maxX, maxY, minX, maxY, width, p);
-        line(minX, maxY, minX, minY, width, p);
+        if (outline != null) {
+            line(minX, minY, maxX, minY, width, outline);
+            line(maxX, minY, maxX, maxY, width, outline);
+            line(maxX, maxY, minX, maxY, width, outline);
+            line(minX, maxY, minX, minY, width, outline);
+        }
     }
 
-    static void ellipse(int x1, int y1, int x2, int y2, int width, boolean fill, Plot p) {
+    static void ellipse(int x1, int y1, int x2, int y2, int width, Plot interior, Plot outline) {
         double cx = (x1 + x2) / 2.0, cy = (y1 + y2) / 2.0;
         double rx = Math.abs(x2 - x1) / 2.0, ry = Math.abs(y2 - y1) / 2.0;
         if (rx == 0 || ry == 0) {
-            line(x1, y1, x2, y2, width, p);
+            line(x1, y1, x2, y2, width, outline != null ? outline : interior);
             return;
         }
-        if (fill) {
+        if (interior != null) {
             for (int y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) {
                 for (int x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) {
                     double dx = (x - cx) / rx, dy = (y - cy) / ry;
                     if (dx * dx + dy * dy <= 1) {
-                        p.plot(x, y);
+                        interior.plot(x, y);
                     }
                 }
             }
         }
-        int steps = (int) Math.max(32, Math.ceil(2 * Math.PI * Math.max(rx, ry)));
-        int px = (int) Math.round(cx + rx), py = (int) Math.round(cy);
-        for (int i = 1; i <= steps; i++) {
-            double t = 2 * Math.PI * i / steps;
-            int nx = (int) Math.round(cx + rx * Math.cos(t));
-            int ny = (int) Math.round(cy + ry * Math.sin(t));
-            line(px, py, nx, ny, width, p);
-            px = nx;
-            py = ny;
+        if (outline != null) {
+            int steps = (int) Math.max(32, Math.ceil(2 * Math.PI * Math.max(rx, ry)));
+            int px = (int) Math.round(cx + rx), py = (int) Math.round(cy);
+            for (int i = 1; i <= steps; i++) {
+                double t = 2 * Math.PI * i / steps;
+                int nx = (int) Math.round(cx + rx * Math.cos(t));
+                int ny = (int) Math.round(cy + ry * Math.sin(t));
+                line(px, py, nx, ny, width, outline);
+                px = nx;
+                py = ny;
+            }
         }
     }
 

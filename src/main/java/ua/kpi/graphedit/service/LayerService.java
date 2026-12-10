@@ -1,6 +1,7 @@
 package ua.kpi.graphedit.service;
 
 import ua.kpi.graphedit.model.ILayer;
+import ua.kpi.graphedit.model.LayerProxy;
 import ua.kpi.graphedit.model.Project;
 import ua.kpi.graphedit.model.RasterLayer;
 import ua.kpi.graphedit.model.TextLayer;
@@ -60,6 +61,55 @@ public class LayerService implements IService {
         selected = copy;
         changed();
         return copy;
+    }
+
+    public void mergeDown(int index) {
+        checkedIndex(index);
+        if (index == 0) {
+            throw new IllegalArgumentException("Немає нижнього шару, з яким можна злити");
+        }
+        ILayer upper = at(index), lower = at(index - 1);
+        if (upper.isLocked() || lower.isLocked()) {
+            throw new IllegalStateException("Заблокований шар не можна зливати");
+        }
+        RasterLayer target = rasterOf(lower);
+        if (target == null) {
+            throw new IllegalStateException("Нижній шар не є растровим: злиття неможливе");
+        }
+        int w = target.width(), h = target.height();
+        int[] result = new int[w * h];
+        boolean blend = upper.isVisible() && upper.getOpacity() > 0;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int below = lower.getPixel(x, y);
+                if (blend && x < upper.width() && y < upper.height()) {
+                    int above = upper.getPixel(x, y);
+                    int alpha = (above >>> 24) * upper.getOpacity() / 100;
+                    below = DrawingService.over((alpha << 24) | (above & 0xFFFFFF), below);
+                }
+                result[y * w + x] = below;
+            }
+        }
+        target.clearEffects();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                target.setPixel(x, y, result[y * w + x]);
+            }
+        }
+        projects.requireCurrent().removeLayer(index);
+        selected = lower;
+        bus.publish("layer.merged", lower.getName());
+        changed();
+    }
+
+    private static RasterLayer rasterOf(ILayer layer) {
+        if (layer instanceof RasterLayer r) {
+            return r;
+        }
+        if (layer instanceof LayerProxy proxy) {
+            return proxy.unwrap();
+        }
+        return null;
     }
 
     public void remove(int index) {

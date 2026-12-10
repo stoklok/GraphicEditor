@@ -108,6 +108,30 @@ class PanelsTest {
     }
 
     @Test
+    void fillAndPipetteHaveHotkeysAndButtons() {
+        javax.swing.JPanel target = new javax.swing.JPanel();
+        toolPanel.installHotkeys(target);
+        javax.swing.InputMap inputs = target.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        target.getActionMap().get(inputs.get(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_F, 0)))
+                .actionPerformed(null);
+        assertEquals(DrawingService.FILL, canvas.getTool());
+        target.getActionMap().get(inputs.get(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_I, 0)))
+                .actionPerformed(null);
+        assertEquals(DrawingService.PIPETTE, canvas.getTool());
+    }
+
+    @Test
+    void paletteTargetSwitchesBetweenOutlineAndFillColour() {
+        palette.pick(0x112233);
+        assertEquals(0xFF112233, drawing.style().color());
+        palette.pickArgb(0xFF445566);
+        assertEquals(0xFF445566, drawing.style().color());
+        palette.pickArgb(0x00FFFFFF);
+        assertEquals(0xFF445566, drawing.style().color());
+        assertEquals(0x445566, palette.currentRgb());
+    }
+
+    @Test
     void pickingColourSetsOpaqueDrawingColour() {
         palette.pick(0x3C78C8);
         assertEquals(0xFF3C78C8, drawing.style().color());

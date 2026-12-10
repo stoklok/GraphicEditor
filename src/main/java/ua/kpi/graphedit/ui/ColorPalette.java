@@ -27,17 +27,21 @@ public class ColorPalette extends JPanel {
 
     private final DrawingService drawing;
     private final Swatch current = new Swatch(0x000000);
+    private final Swatch fillSwatch = new Swatch(0xFFFFFF);
     private final JLabel hex = new JLabel();
+    private boolean fillTarget;
 
     public ColorPalette(DrawingService drawing) {
         this.drawing = drawing;
         setLayout(new BorderLayout(0, 6));
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-        JPanel top = new JPanel(new BorderLayout(6, 0));
-        current.setPreferredSize(new Dimension(34, 34));
-        top.add(current, BorderLayout.WEST);
-        top.add(hex, BorderLayout.CENTER);
+        JPanel top = new JPanel(new BorderLayout(0, 4));
+        JPanel targets = new JPanel(new GridLayout(1, 2, 6, 0));
+        targets.add(target("Контур", current, false));
+        targets.add(target("Заливка", fillSwatch, true));
+        top.add(targets, BorderLayout.CENTER);
+        top.add(hex, BorderLayout.SOUTH);
         add(top, BorderLayout.NORTH);
 
         JPanel grid = new JPanel(new GridLayout(0, 4, 3, 3));
@@ -53,27 +57,70 @@ public class ColorPalette extends JPanel {
 
         JButton other = new JButton("Інший колір…");
         other.addActionListener(e -> {
-            Color chosen = JColorChooser.showDialog(this, "Колір", new Color(current.rgb));
+            Color chosen = JColorChooser.showDialog(this, "Колір", new Color(fillTarget ? fillSwatch.rgb : current.rgb));
             if (chosen != null) {
                 pick(chosen.getRGB() & 0xFFFFFF);
             }
         });
         add(other, BorderLayout.SOUTH);
 
-        pick(drawing.style().color() & 0xFFFFFF);
+        current.setRgb(drawing.style().color() & 0xFFFFFF);
+        fillSwatch.setRgb(drawing.style().fillColor() & 0xFFFFFF);
+        selectTarget(false);
         setPreferredSize(new Dimension(150, getPreferredSize().height));
     }
 
+    private JPanel target(String title, Swatch swatch, boolean isFill) {
+        JPanel panel = new JPanel(new BorderLayout(0, 2));
+        JLabel label = new JLabel(title, JLabel.CENTER);
+        label.setFont(label.getFont().deriveFont(11f));
+        swatch.setPreferredSize(new Dimension(40, 30));
+        panel.add(swatch, BorderLayout.CENTER);
+        panel.add(label, BorderLayout.SOUTH);
+        MouseAdapter select = new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent e) { selectTarget(isFill); }
+        };
+        swatch.addMouseListener(select);
+        label.addMouseListener(select);
+        return panel;
+    }
+
+    private void selectTarget(boolean isFill) {
+        fillTarget = isFill;
+        current.setSelected(!isFill);
+        fillSwatch.setSelected(isFill);
+        hex.setText(String.format("%s #%06X", isFill ? "Заливка" : "Контур", isFill ? fillSwatch.rgb : current.rgb));
+    }
+
     public void pick(int rgb) {
-        drawing.setColor(0xFF000000 | rgb);
-        current.setRgb(rgb);
-        hex.setText(String.format("#%06X", rgb));
+        if (fillTarget) {
+            drawing.setFillColor(0xFF000000 | rgb);
+            fillSwatch.setRgb(rgb);
+        } else {
+            drawing.setColor(0xFF000000 | rgb);
+            current.setRgb(rgb);
+        }
+        selectTarget(fillTarget);
+    }
+
+    public void pickArgb(int argb) {
+        if ((argb >>> 24) != 0) {
+            pick(argb & 0xFFFFFF);
+        }
     }
 
     public int currentRgb() { return current.rgb; }
 
+    public int fillRgb() { return fillSwatch.rgb; }
+
     private static final class Swatch extends JComponent {
         private int rgb;
+        private boolean selected;
+
+        void setSelected(boolean selected) {
+            this.selected = selected;
+            repaint();
+        }
 
         Swatch(int rgb) {
             this.rgb = rgb;
@@ -87,8 +134,11 @@ public class ColorPalette extends JPanel {
         @Override protected void paintComponent(Graphics g) {
             g.setColor(new Color(rgb));
             g.fillRect(0, 0, getWidth(), getHeight());
-            g.setColor(Color.DARK_GRAY);
+            g.setColor(selected ? new Color(0x2D7FF9) : Color.DARK_GRAY);
             g.drawRect(0, 0, getWidth() - 1, getHeight() - 1);
+            if (selected) {
+                g.drawRect(1, 1, getWidth() - 3, getHeight() - 3);
+            }
         }
     }
 }

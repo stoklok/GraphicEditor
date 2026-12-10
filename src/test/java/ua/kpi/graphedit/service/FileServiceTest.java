@@ -132,4 +132,29 @@ class FileServiceTest {
         assertThrows(IOException.class, () -> files.importAsLayer(file));
         assertEquals(1, layers.layers().size());
     }
+
+    @Test
+    void exportFormatUsesProjectBackgroundAndQuality() throws IOException {
+        layers.layers().get(0).setOpacity(100);
+        layers.addRaster("Прозорий");
+        layers.setVisible(0, false);
+        Path file = dir.resolve("bg.bmp");
+        files.exportProject(file, files.exportFormat("BMP", 90));
+        BufferedImage img = ImageIO.read(file.toFile());
+        assertEquals(0x3C78C8, img.getRGB(2, 2) & 0xFFFFFF);
+        assertEquals("JPG", files.exportFormat("jpg", 50).name());
+        assertEquals("PNG", files.exportFormat("png", 50).name());
+    }
+
+    @Test
+    void detectsTransparencyBeforeExport() {
+        assertFalse(files.exportHasTransparency(false, 0));
+        layers.addRaster("Прозорий");
+        assertFalse(files.exportHasTransparency(false, 0));
+        layers.setVisible(0, false);
+        assertTrue(files.exportHasTransparency(false, 0));
+        assertTrue(files.exportHasTransparency(true, 1));
+        assertFalse(files.exportHasTransparency(true, 0));
+        assertThrows(IllegalArgumentException.class, () -> files.exportHasTransparency(true, 9));
+    }
 }

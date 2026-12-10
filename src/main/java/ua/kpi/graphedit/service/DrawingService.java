@@ -7,6 +7,7 @@ import ua.kpi.graphedit.model.RasterLayer;
 import ua.kpi.graphedit.soa.IService;
 import ua.kpi.graphedit.style.DrawCommand;
 import ua.kpi.graphedit.style.DrawStyle;
+import ua.kpi.graphedit.style.FillMode;
 import ua.kpi.graphedit.style.StyleFactory;
 
 import java.awt.Font;
@@ -25,6 +26,8 @@ public class DrawingService implements IService {
     public static final String ELLIPSE = "ellipse";
     public static final String ERASER = "eraser";
     public static final String TEXT = "text";
+    public static final String FILL = "fill";
+    public static final String PIPETTE = "pipette";
 
     private interface Sink {
         void set(int x, int y, int argb);
@@ -40,7 +43,8 @@ public class DrawingService implements IService {
 
     private int color = 0xFF000000;
     private int lineWidth = 3;
-    private boolean fill;
+    private int fillColor = 0xFFFFFFFF;
+    private FillMode fillMode = FillMode.OUTLINE;
     private String font = "SansSerif";
 
     public DrawingService(LayerService layers, StyleFactory styles) {
@@ -61,7 +65,11 @@ public class DrawingService implements IService {
         this.lineWidth = width;
     }
 
-    public void setFill(boolean fill) { this.fill = fill; }
+    public void setFillColor(int argb) { this.fillColor = argb; }
+
+    public void setFillMode(FillMode mode) { this.fillMode = mode; }
+
+    public void setFill(boolean fill) { this.fillMode = fill ? FillMode.BOTH : FillMode.OUTLINE; }
 
     public void setFont(String font) {
         if (font == null || font.isBlank()) {
@@ -71,18 +79,22 @@ public class DrawingService implements IService {
     }
 
     public DrawStyle style() {
-        return styles.getStyle(color, lineWidth, fill, font);
+        return styles.getStyle(color, lineWidth, fillMode, font, fillColor);
     }
 
     public boolean draw(String tool, int x1, int y1, int x2, int y2) {
         DrawStyle style = style();
         int m = ShapeRasterizer.margin(style.lineWidth());
         int w = style.lineWidth();
-        int c = style.color();
+        int c = style.color(), fc = style.fillColor();
         Painter painter = switch (tool) {
             case LINE -> sink -> ShapeRasterizer.line(x1, y1, x2, y2, w, (x, y) -> sink.set(x, y, c));
-            case RECT -> sink -> ShapeRasterizer.rect(x1, y1, x2, y2, w, style.fill(), (x, y) -> sink.set(x, y, c));
-            case ELLIPSE -> sink -> ShapeRasterizer.ellipse(x1, y1, x2, y2, w, style.fill(), (x, y) -> sink.set(x, y, c));
+            case RECT -> sink -> ShapeRasterizer.rect(x1, y1, x2, y2, w,
+                    style.fill() ? (x, y) -> sink.set(x, y, fc) : null,
+                    style.outline() ? (x, y) -> sink.set(x, y, c) : null);
+            case ELLIPSE -> sink -> ShapeRasterizer.ellipse(x1, y1, x2, y2, w,
+                    style.fill() ? (x, y) -> sink.set(x, y, fc) : null,
+                    style.outline() ? (x, y) -> sink.set(x, y, c) : null);
             default -> throw new IllegalArgumentException("Невідомий інструмент: " + tool);
         };
         return run(new DrawCommand(tool, x1, y1, x2, y2, style),
@@ -96,7 +108,7 @@ public class DrawingService implements IService {
         if (points == null || points.isEmpty()) {
             return false;
         }
-        DrawStyle style = ERASER.equals(tool) ? styles.getStyle(0, lineWidth, false, font) : style();
+        DrawStyle style = ERASER.equals(tool) ? styles.getStyle(0, lineWidth, FillMode.OUTLINE, font, 0) : style();
         int m = ShapeRasterizer.margin(style.lineWidth());
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
         for (Point p : points) {
@@ -117,6 +129,51 @@ public class DrawingService implements IService {
         };
         return run(new DrawCommand(tool, first.x, first.y, last.x, last.y, style),
                 minX - m, minY - m, maxX + m, maxY + m, painter);
+    }
+
+    public boolean fillArea(int x, int y) {
+        RasterLayer raster = target();
+        int w = raster.width(), h = raster.height();
+        if (x < 0 || y < 0 || x >= w || y >= h) {
+            return false;
+        }
+        DrawStyle style = style();
+        int oldColor = raster.base().getPixel(x, y);
+        if (oldColor == style.fillColor()) {
+            return false;
+        }
+        java.util.BitSet region = new java.util.BitSet(w * h);
+        int[] stack = new int[1024];
+        int top = 0;
+        stack[top++] = y * w + x;
+        region.set(y * w + x);
+        int minX = x, maxX = x, minY = y, maxY = y;
+        while (top > 0) {
+            int index = stack[--top];
+            int px = index % w, py = index / w;
+            minX = Math.min(minX, px);
+            maxX = Math.max(maxX, px);
+            minY = Math.min(minY, py);
+            maxY = Math.max(maxY, py);
+            int[] neighbours = {px > 0 ? index - 1 : -1, px < w - 1 ? index + 1 : -1,
+                    py > 0 ? index - w : -1, py < h - 1 ? index + w : -1};
+            for (int n : neighbours) {
+                if (n >= 0 && !region.get(n) && raster.base().getPixel(n % w, n / w) == oldColor) {
+                    region.set(n);
+                    if (top == stack.length) {
+                        stack = java.util.Arrays.copyOf(stack, stack.length * 2);
+                    }
+                    stack[top++] = n;
+                }
+            }
+        }
+        int fc = style.fillColor();
+        Painter painter = sink -> {
+            for (int i = region.nextSetBit(0); i >= 0; i = region.nextSetBit(i + 1)) {
+                sink.set(i % w, i / w, fc);
+            }
+        };
+        return run(new DrawCommand(FILL, x, y, 0, 0, style), minX, minY, maxX, maxY, painter);
     }
 
     public boolean drawText(String text, int x, int y, int fontSize) {

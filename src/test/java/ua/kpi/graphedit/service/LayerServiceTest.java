@@ -120,4 +120,68 @@ class LayerServiceTest {
         assertThrows(IllegalStateException.class, () -> layers.addRaster("X"));
         assertThrows(IllegalStateException.class, layers::active);
     }
+
+    @Test
+    void mergeDownBlendsUpperIntoLowerAndRemovesIt() {
+        ILayer top = layers.addRaster("Верх");
+        top.setPixel(1, 1, 0xFFFF0000);
+        top.setPixel(2, 2, 0x80FF0000);
+        layers.mergeDown(1);
+        assertEquals(1, layers.layers().size());
+        assertEquals(0xFFFF0000, layers.layers().get(0).getPixel(1, 1));
+        int mixed = layers.layers().get(0).getPixel(2, 2);
+        assertEquals(0xFF, mixed >>> 24);
+        assertTrue(((mixed >> 16) & 0xFF) > 200 && ((mixed >> 8) & 0xFF) < 130);
+        assertEquals(0xFFFFFFFF, layers.layers().get(0).getPixel(0, 0));
+        assertSame(layers.layers().get(0), layers.active());
+    }
+
+    @Test
+    void mergeDownAppliesUpperOpacityAndSkipsHiddenLayer() {
+        ILayer top = layers.addRaster("Верх");
+        top.setPixel(0, 0, 0xFF000000);
+        top.setOpacity(50);
+        layers.mergeDown(1);
+        int v = layers.layers().get(0).getPixel(0, 0) & 0xFF;
+        assertTrue(v > 120 && v < 135, "очікувався середній сірий, а не " + v);
+
+        ILayer hidden = layers.addRaster("Прихований");
+        hidden.setPixel(3, 3, 0xFF00FF00);
+        hidden.setVisible(false);
+        layers.mergeDown(1);
+        assertEquals(0xFFFFFFFF, layers.layers().get(0).getPixel(3, 3));
+        assertEquals(1, layers.layers().size());
+    }
+
+    @Test
+    void mergeDownBakesEffectsOfLowerLayer() {
+        ILayer lower = layers.layers().get(0);
+        ((ua.kpi.graphedit.model.RasterLayer) lower).applyEffect(ua.kpi.graphedit.effects.EffectType.NEGATIVE);
+        layers.addRaster("Верх");
+        layers.mergeDown(1);
+        ua.kpi.graphedit.model.RasterLayer merged = (ua.kpi.graphedit.model.RasterLayer) layers.layers().get(0);
+        assertTrue(merged.effects().isEmpty());
+        assertEquals(0xFF000000, merged.getPixel(0, 0));
+    }
+
+    @Test
+    void mergeDownRejectsBottomLockedAndTextLayers() {
+        assertThrows(IllegalArgumentException.class, () -> layers.mergeDown(0));
+        layers.addRaster("Верх");
+        layers.setLocked(1, true);
+        assertThrows(IllegalStateException.class, () -> layers.mergeDown(1));
+        layers.setLocked(1, false);
+        layers.addText("Текст", "abc");
+        layers.addRaster("Ще");
+        assertThrows(IllegalStateException.class, () -> layers.mergeDown(3));
+    }
+
+    @Test
+    void mergeDownPublishesMergedEvent() {
+        List<Object> merged = new ArrayList<>();
+        bus.subscribe("layer.merged", merged::add);
+        layers.addRaster("Верх");
+        layers.mergeDown(1);
+        assertEquals(1, merged.size());
+    }
 }

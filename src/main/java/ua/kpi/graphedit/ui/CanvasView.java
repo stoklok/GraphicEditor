@@ -56,6 +56,8 @@ public class CanvasView extends JComponent {
 
     private Runnable viewListener = () -> { };
     private Consumer<Point> hoverListener = p -> { };
+    private java.util.function.IntConsumer pickListener = argb -> { };
+    private Consumer<String> messageListener = m -> { };
 
     public CanvasView(ProjectService projects, LayerService layers, DrawingService drawing, EventBus bus) {
         this.projects = projects;
@@ -89,6 +91,17 @@ public class CanvasView extends JComponent {
         addMouseListener(mouse);
         addMouseMotionListener(mouse);
         addMouseWheelListener(mouse);
+
+        getInputMap(WHEN_IN_FOCUSED_WINDOW).put(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), "cancel-gesture");
+        getActionMap().put("cancel-gesture", new javax.swing.AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent e) {
+                if (dragStart != null) {
+                    cancelGesture();
+                    repaint();
+                    messageListener.accept("Малювання скасовано");
+                }
+            }
+        });
     }
 
     public void setTool(String tool) {
@@ -97,6 +110,10 @@ public class CanvasView extends JComponent {
     }
 
     public String getTool() { return tool; }
+
+    public void setPickListener(java.util.function.IntConsumer listener) { this.pickListener = listener; }
+
+    public void setMessageListener(Consumer<String> listener) { this.messageListener = listener; }
 
     public void setFontSize(int fontSize) { this.fontSize = fontSize; }
 
@@ -150,6 +167,20 @@ public class CanvasView extends JComponent {
             placeText(p);
             return;
         }
+        if (DrawingService.FILL.equals(tool)) {
+            try {
+                if (!drawing.fillArea(p.x, p.y)) {
+                    messageListener.accept("Заливка нічого не змінила");
+                }
+            } catch (RuntimeException ex) {
+                reportError(ex);
+            }
+            return;
+        }
+        if (DrawingService.PIPETTE.equals(tool)) {
+            pipette(p);
+            return;
+        }
         dragStart = p;
         dragCurrent = p;
         stroke.clear();
@@ -200,6 +231,14 @@ public class CanvasView extends JComponent {
         } else if (getParent() != null) {
             getParent().dispatchEvent(SwingUtilities.convertMouseEvent(this, e, getParent()));
         }
+    }
+
+    private void pipette(Point p) {
+        Project project = projects.requireCurrent();
+        if (p.x < 0 || p.y < 0 || p.x >= project.getWidth() || p.y >= project.getHeight()) {
+            return;
+        }
+        pickListener.accept(composite().getRGB(p.x, p.y));
     }
 
     private void placeText(Point p) {
@@ -262,7 +301,7 @@ public class CanvasView extends JComponent {
     private void paintHint(Graphics2D g) {
         g.setColor(new Color(0xBBBBBB));
         g.setFont(getFont().deriveFont(Font.PLAIN, 16f));
-        String text = "Створіть проєкт: Файл → Новий (Ctrl+N)";
+        String text = "Створіть проєкт: Файл → Створити проєкт (Ctrl+N)";
         FontMetrics fm = g.getFontMetrics();
         g.drawString(text, (getWidth() - fm.stringWidth(text)) / 2, getHeight() / 2);
     }
@@ -274,7 +313,8 @@ public class CanvasView extends JComponent {
         DrawStyle style = drawing.style();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         boolean eraser = DrawingService.ERASER.equals(tool);
-        g.setColor(eraser ? new Color(255, 255, 255, 140) : new Color(style.color(), true));
+        Color outline = eraser ? new Color(255, 255, 255, 140) : new Color(style.color(), true);
+        g.setColor(outline);
         g.setStroke(new BasicStroke((float) Math.max(1, style.lineWidth() * zoom),
                 BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         double x1 = ox + (dragStart.x + 0.5) * zoom, y1 = oy + (dragStart.y + 0.5) * zoom;
@@ -294,14 +334,26 @@ public class CanvasView extends JComponent {
             case DrawingService.RECT -> {
                 Rectangle2D r = new Rectangle2D.Double(Math.min(x1, x2), Math.min(y1, y2),
                         Math.abs(x2 - x1), Math.abs(y2 - y1));
-                if (style.fill()) g.fill(r);
-                g.draw(r);
+                if (style.fill()) {
+                    g.setColor(new Color(style.fillColor(), true));
+                    g.fill(r);
+                }
+                if (style.outline()) {
+                    g.setColor(outline);
+                    g.draw(r);
+                }
             }
             case DrawingService.ELLIPSE -> {
                 Ellipse2D el = new Ellipse2D.Double(Math.min(x1, x2), Math.min(y1, y2),
                         Math.abs(x2 - x1), Math.abs(y2 - y1));
-                if (style.fill()) g.fill(el);
-                g.draw(el);
+                if (style.fill()) {
+                    g.setColor(new Color(style.fillColor(), true));
+                    g.fill(el);
+                }
+                if (style.outline()) {
+                    g.setColor(outline);
+                    g.draw(el);
+                }
             }
             default -> { }
         }

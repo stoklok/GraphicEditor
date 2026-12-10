@@ -49,6 +49,29 @@ public class FileService implements IService {
         throw new IllegalArgumentException("Непідтримуваний формат: " + name);
     }
 
+    public IImageFormat exportFormat(String name, int jpegQualityPercent) {
+        int background = 0xFF000000 | ProjectService.parseColor(projects.requireCurrent().getBackground());
+        IImageFormat format = formatByName(name);
+        return switch (format.name()) {
+            case "JPG" -> new JpegFormat(Math.max(0, Math.min(100, jpegQualityPercent)) / 100f, background);
+            case "BMP" -> new BmpFormat(background);
+            default -> format;
+        };
+    }
+
+    public boolean exportHasTransparency(boolean layerOnly, int layerIndex) {
+        Project p = projects.requireCurrent();
+        IImageFormat none = new PngFormat();
+        if (layerOnly) {
+            List<ILayer> all = layers.layers();
+            if (layerIndex < 0 || layerIndex >= all.size()) {
+                throw new IllegalArgumentException("Немає шару з номером " + layerIndex);
+            }
+            return new LayerExporter(all.get(layerIndex), none).containsTransparency();
+        }
+        return new FlattenedExporter(p.getLayers(), p.getWidth(), p.getHeight(), none).containsTransparency();
+    }
+
     public static IImageFormat formatFor(Path file) {
         String fileName = file.getFileName().toString();
         int dot = fileName.lastIndexOf('.');

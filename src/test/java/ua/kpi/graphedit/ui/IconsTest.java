@@ -14,7 +14,7 @@ class IconsTest {
     @Test
     void everyToolHasAnIcon() {
         for (String tool : List.of(DrawingService.PENCIL, DrawingService.ERASER, DrawingService.LINE,
-                DrawingService.RECT, DrawingService.ELLIPSE, DrawingService.TEXT)) {
+                DrawingService.RECT, DrawingService.ELLIPSE, DrawingService.FILL, DrawingService.PIPETTE, DrawingService.TEXT)) {
             Icon icon = Icons.tool(tool);
             assertEquals(24, icon.getIconWidth(), tool);
             assertEquals(24, icon.getIconHeight(), tool);

@@ -2,6 +2,7 @@ package ua.kpi.graphedit.ui;
 
 import ua.kpi.graphedit.db.ProjectRepository.ProjectInfo;
 import ua.kpi.graphedit.effects.EffectType;
+import ua.kpi.graphedit.format.IImageFormat;
 import ua.kpi.graphedit.model.Project;
 import ua.kpi.graphedit.model.RasterLayer;
 import ua.kpi.graphedit.service.DrawingService;
@@ -73,6 +74,9 @@ public class MainWindow extends JFrame {
     private final JMenuItem undoItem = new JMenuItem();
     private final JMenuItem redoItem = new JMenuItem();
     private final JMenu effectsMenu = new JMenu("Ефекти");
+    private final JMenu layerMenu = new JMenu("Шар");
+    private final ColorPalette palette;
+    private final LayerPanel layerPanel;
     private final BackgroundRunner runner;
     private int untitledCounter;
     private boolean dirty;
@@ -91,6 +95,8 @@ public class MainWindow extends JFrame {
         runner = new BackgroundRunner(bus, this::setBusy);
         canvas = new CanvasView(projects, layers, drawing, bus);
         tools = new ToolPanel(canvas, drawing);
+        palette = new ColorPalette(drawing);
+        layerPanel = new LayerPanel(layers, projects, bus);
         scroll = new JScrollPane(canvas);
         scroll.getVerticalScrollBar().setUnitIncrement(24);
         scroll.getHorizontalScrollBar().setUnitIncrement(24);
@@ -101,9 +107,9 @@ public class MainWindow extends JFrame {
 
         JPanel west = new JPanel(new BorderLayout());
         west.add(tools, BorderLayout.NORTH);
-        west.add(new ColorPalette(drawing), BorderLayout.CENTER);
+        west.add(palette, BorderLayout.CENTER);
         add(west, BorderLayout.WEST);
-        add(new LayerPanel(layers, projects, bus), BorderLayout.EAST);
+        add(layerPanel, BorderLayout.EAST);
 
         setGlassPane(buildGlassPane());
         tools.installHotkeys(getRootPane());
@@ -129,7 +135,7 @@ public class MainWindow extends JFrame {
         JMenuBar bar = new JMenuBar();
 
         JMenu file = new JMenu("Файл");
-        file.add(item("Новий…", KeyStroke.getKeyStroke(KeyEvent.VK_N, mask), () -> guardUnsaved(this::newProject)));
+        file.add(item("Створити проєкт…", KeyStroke.getKeyStroke(KeyEvent.VK_N, mask), () -> guardUnsaved(this::newProject)));
         file.add(item("Відкрити…", KeyStroke.getKeyStroke(KeyEvent.VK_O, mask), () -> guardUnsaved(this::openProject)));
         configure(saveItem, "Зберегти", KeyStroke.getKeyStroke(KeyEvent.VK_S, mask), this::save);
         file.add(saveItem);
@@ -159,6 +165,17 @@ public class MainWindow extends JFrame {
         edit.add(redoItem);
         bar.add(edit);
 
+        layerMenu.add(item("Додати шар", null, layerPanel::addRaster));
+        layerMenu.add(item("Дублювати", KeyStroke.getKeyStroke(KeyEvent.VK_D, mask), layerPanel::duplicate));
+        layerMenu.add(item("Злити з нижнім", KeyStroke.getKeyStroke(KeyEvent.VK_E, mask | InputEvent.SHIFT_DOWN_MASK),
+                layerPanel::mergeDown));
+        layerMenu.add(item("Перейменувати…", null, layerPanel::rename));
+        layerMenu.add(item("Видалити", null, layerPanel::delete));
+        layerMenu.addSeparator();
+        layerMenu.add(item("Перемістити вище", KeyStroke.getKeyStroke(KeyEvent.VK_CLOSE_BRACKET, mask), () -> layerPanel.move(1)));
+        layerMenu.add(item("Перемістити нижче", KeyStroke.getKeyStroke(KeyEvent.VK_OPEN_BRACKET, mask), () -> layerPanel.move(-1)));
+        bar.add(layerMenu);
+
         for (EffectType type : effects.available()) {
             effectsMenu.add(item(type.label(), null, () -> applyEffect(type)));
         }
@@ -171,6 +188,10 @@ public class MainWindow extends JFrame {
         view.add(item("Зменшити", KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, mask), canvas::zoomOut));
         view.add(item("Масштаб 100%", KeyStroke.getKeyStroke(KeyEvent.VK_0, mask), () -> canvas.setZoom(1.0)));
         bar.add(view);
+
+        JMenu help = new JMenu("Довідка");
+        help.add(item("Про програму…", null, this::about));
+        bar.add(help);
         return bar;
     }
 
@@ -202,6 +223,18 @@ public class MainWindow extends JFrame {
         bar.add(message, BorderLayout.CENTER);
         bar.add(right, BorderLayout.EAST);
         return bar;
+    }
+
+    private void about() {
+        JOptionPane.showMessageDialog(this, """
+                Графічний редактор
+                Курсова робота з дисципліни «Технології розроблення програмного забезпечення»
+
+                Інструменти: P олівець, E гумка, L лінія, R прямокутник, O еліпс,
+                F заливка, I піпетка, T текст. Esc скасовує жест малювання.
+                Ctrl+Z / Ctrl+Y — скасувати / повторити, Ctrl+колесо — масштаб.
+
+                Java 17, Swing, SQLite""", "Про програму", JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void newProject() {
@@ -292,12 +325,23 @@ public class MainWindow extends JFrame {
         String defaultName = projects.requireCurrent().getName();
         ExportDialog.ask(this, defaultName).ifPresent(r -> {
             int layerIndex = layers.activeIndex();
+            IImageFormat format = files.exportFormat(r.format(), r.jpegQuality());
+            if (!"PNG".equals(format.name()) && files.exportHasTransparency(r.layerOnly(), layerIndex)) {
+                String background = projects.requireCurrent().getBackground();
+                int answer = JOptionPane.showConfirmDialog(this,
+                        "Формат " + format.name() + " не підтримує прозорість: прозорі області буде заповнено "
+                                + "кольором тла проєкту (" + background + ").\nПродовжити?",
+                        "Експорт", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+                if (answer != JOptionPane.YES_OPTION) {
+                    return;
+                }
+            }
             background("Експорт", () -> {
                 try {
                     if (r.layerOnly()) {
-                        files.exportLayer(r.file(), layerIndex, FileService.formatByName(r.format()));
+                        files.exportLayer(r.file(), layerIndex, format);
                     } else {
-                        files.exportProject(r.file(), FileService.formatByName(r.format()));
+                        files.exportProject(r.file(), format);
                     }
                     return r.file();
                 } catch (IOException e) {
@@ -406,6 +450,12 @@ public class MainWindow extends JFrame {
         bus.subscribe("error", text -> show(String.valueOf(text), true));
         canvas.setViewListener(this::refresh);
         canvas.setHoverListener(p -> position.setText(p.x + ", " + p.y));
+        canvas.setPickListener(argb -> {
+            palette.pickArgb(argb);
+            show(String.format("Піпетка: #%06X", argb & 0xFFFFFF), false);
+        });
+        canvas.setMessageListener(text -> show(text, false));
+        bus.subscribe("layer.merged", name -> drawing.clearHistory());
     }
 
     private void show(String text, boolean error) {
@@ -420,6 +470,7 @@ public class MainWindow extends JFrame {
         importItem.setEnabled(open);
         exportItem.setEnabled(open);
         effectsMenu.setEnabled(open);
+        layerMenu.setEnabled(open);
         undoItem.setEnabled(drawing.canUndo());
         redoItem.setEnabled(drawing.canRedo());
         if (open) {

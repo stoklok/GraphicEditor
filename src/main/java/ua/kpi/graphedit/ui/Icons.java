@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Set;
 
 public final class Icons {
-    private static final Set<String> TOOLS = Set.of("pencil", "eraser", "line", "rect", "ellipse", "text");
+    private static final Set<String> TOOLS = Set.of("pencil", "eraser", "line", "rect", "ellipse", "text", "fill", "pipette");
     private static final int[] APP_SIZES = {16, 32, 64};
 
     private Icons() { }

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ua.kpi.graphedit.model.LayerLockedException;
 import ua.kpi.graphedit.soa.EventBus;
+import ua.kpi.graphedit.style.FillMode;
 import ua.kpi.graphedit.style.StyleFactory;
 
 import java.awt.Point;
@@ -30,6 +31,7 @@ class DrawingServiceTest {
         drawing = new DrawingService(layers, styles);
         projects.createProject("P", 20, 20, "#FFFFFF");
         drawing.setColor(RED);
+        drawing.setFillColor(RED);
         drawing.setLineWidth(1);
     }
 
@@ -227,5 +229,88 @@ class DrawingServiceTest {
         assertEquals(0xFF112233, DrawingService.over(0xFF112233, 0xFFFFFFFF));
         assertEquals(0xFFFFFFFF, DrawingService.over(0x00112233, 0xFFFFFFFF));
         assertEquals(0, DrawingService.over(0, 0));
+    }
+
+    @Test
+    void fillOnlyModeHasNoOutline() {
+        drawing.setFillColor(0xFF00FF00);
+        drawing.setFillMode(FillMode.FILL);
+        drawing.draw(DrawingService.RECT, 2, 2, 10, 8);
+        assertEquals(0xFF00FF00, px(2, 2));
+        assertEquals(0xFF00FF00, px(6, 5));
+    }
+
+    @Test
+    void bothModeUsesSeparateColours() {
+        drawing.setFillColor(0xFF00FF00);
+        drawing.setFillMode(FillMode.BOTH);
+        drawing.draw(DrawingService.RECT, 2, 2, 12, 12);
+        assertEquals(RED, px(2, 5));
+        assertEquals(0xFF00FF00, px(6, 6));
+    }
+
+    @Test
+    void outlineModeLeavesInteriorUntouched() {
+        drawing.setFillMode(FillMode.OUTLINE);
+        drawing.draw(DrawingService.ELLIPSE, 2, 2, 16, 12);
+        assertEquals(WHITE, px(9, 7));
+    }
+
+    @Test
+    void ellipseFillOnlyAndBoth() {
+        drawing.setFillColor(0xFF0000FF);
+        drawing.setFillMode(FillMode.BOTH);
+        drawing.draw(DrawingService.ELLIPSE, 2, 2, 16, 12);
+        assertEquals(0xFF0000FF, px(9, 7));
+        assertEquals(RED, px(2, 7));
+    }
+
+    @Test
+    void fillAreaReplacesConnectedRegionOnly() {
+        drawing.draw(DrawingService.LINE, 10, 0, 10, 19);
+        drawing.setFillColor(0xFF00FF00);
+        assertTrue(drawing.fillArea(2, 2));
+        assertEquals(0xFF00FF00, px(0, 0));
+        assertEquals(0xFF00FF00, px(9, 19));
+        assertEquals(RED, px(10, 5));
+        assertEquals(WHITE, px(15, 5));
+    }
+
+    @Test
+    void fillAreaIsOneUndoStep() {
+        drawing.setFillColor(0xFF00FF00);
+        assertTrue(drawing.fillArea(5, 5));
+        assertEquals(0xFF00FF00, px(19, 19));
+        assertTrue(drawing.undo());
+        assertEquals(WHITE, px(19, 19));
+        assertEquals(WHITE, px(5, 5));
+        assertTrue(drawing.redo());
+        assertEquals(0xFF00FF00, px(5, 5));
+    }
+
+    @Test
+    void fillAreaWithSameColourOrOutsideDoesNothing() {
+        drawing.setFillColor(WHITE);
+        assertFalse(drawing.fillArea(3, 3));
+        drawing.setFillColor(RED);
+        assertFalse(drawing.fillArea(-1, 3));
+        assertFalse(drawing.fillArea(3, 20));
+        assertFalse(drawing.canUndo());
+    }
+
+    @Test
+    void fillAreaDoesNotLeakDiagonally() {
+        drawing.draw(DrawingService.LINE, 0, 19, 19, 0);
+        drawing.setFillColor(0xFF00FF00);
+        drawing.fillArea(0, 0);
+        assertEquals(0xFF00FF00, px(2, 2));
+        assertEquals(WHITE, px(18, 18));
+    }
+
+    @Test
+    void fillAreaRespectsLock() {
+        layers.setLocked(0, true);
+        drawing.setFillColor(0xFF00FF00);
+        assertThrows(LayerLockedException.class, () -> drawing.fillArea(1, 1));
     }
 }

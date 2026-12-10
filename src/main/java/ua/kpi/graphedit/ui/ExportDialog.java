@@ -2,6 +2,7 @@ package ua.kpi.graphedit.ui;
 
 import ua.kpi.graphedit.service.FileService;
 
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.JFileChooser;
@@ -9,6 +10,7 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
+import javax.swing.JSlider;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.Component;
 import java.io.File;
@@ -18,7 +20,11 @@ import java.util.Optional;
 
 public class ExportDialog {
 
-    public record Result(Path file, String format, boolean layerOnly) { }
+    public record Result(Path file, String format, boolean layerOnly, int jpegQuality) {
+        public Result(Path file, String format, boolean layerOnly) {
+            this(file, format, layerOnly, 90);
+        }
+    }
 
     private static File lastDirectory;
 
@@ -45,13 +51,20 @@ public class ExportDialog {
         accessory.add(new JLabel("Що експортувати:"));
         accessory.add(whole);
         accessory.add(layer);
+        JLabel qualityLabel = new JLabel("Якість JPG: 90%");
+        JSlider quality = new JSlider(10, 100, 90);
+        quality.addChangeListener(e -> qualityLabel.setText("Якість JPG: " + quality.getValue() + "%"));
+        accessory.add(Box.createVerticalStrut(10));
+        accessory.add(qualityLabel);
+        accessory.add(quality);
         chooser.setAccessory(accessory);
 
         if (chooser.showSaveDialog(parent) != JFileChooser.APPROVE_OPTION) {
             return Optional.empty();
         }
         lastDirectory = chooser.getCurrentDirectory();
-        Result result = resolve(chooser.getSelectedFile(), filterFormat(chooser.getFileFilter()), layer.isSelected());
+        Result base = resolve(chooser.getSelectedFile(), filterFormat(chooser.getFileFilter()), layer.isSelected());
+        Result result = new Result(base.file(), base.format(), base.layerOnly(), quality.getValue());
         if (result.file().toFile().exists() && JOptionPane.showConfirmDialog(parent,
                 "Файл «" + result.file().getFileName() + "» уже існує. Замінити його?",
                 "Експорт", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {

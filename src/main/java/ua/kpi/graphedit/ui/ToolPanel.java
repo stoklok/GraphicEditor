@@ -1,11 +1,11 @@
 package ua.kpi.graphedit.ui;
 
 import ua.kpi.graphedit.service.DrawingService;
+import ua.kpi.graphedit.style.FillMode;
 
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
-import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -26,6 +26,8 @@ public class ToolPanel extends JPanel {
         TOOLS.put(DrawingService.LINE, "Лінія");
         TOOLS.put(DrawingService.RECT, "Прямокутник");
         TOOLS.put(DrawingService.ELLIPSE, "Еліпс");
+        TOOLS.put(DrawingService.FILL, "Заливка");
+        TOOLS.put(DrawingService.PIPETTE, "Піпетка");
         TOOLS.put(DrawingService.TEXT, "Текст");
     }
 
@@ -36,6 +38,8 @@ public class ToolPanel extends JPanel {
         HOTKEYS.put(DrawingService.LINE, java.awt.event.KeyEvent.VK_L);
         HOTKEYS.put(DrawingService.RECT, java.awt.event.KeyEvent.VK_R);
         HOTKEYS.put(DrawingService.ELLIPSE, java.awt.event.KeyEvent.VK_O);
+        HOTKEYS.put(DrawingService.FILL, java.awt.event.KeyEvent.VK_F);
+        HOTKEYS.put(DrawingService.PIPETTE, java.awt.event.KeyEvent.VK_I);
         HOTKEYS.put(DrawingService.TEXT, java.awt.event.KeyEvent.VK_T);
     }
 
@@ -44,7 +48,7 @@ public class ToolPanel extends JPanel {
     private final CanvasView canvas;
     private final Map<String, JToggleButton> buttons = new LinkedHashMap<>();
     private final JSpinner width;
-    private final JCheckBox fill = new JCheckBox("Заливка");
+    private final JComboBox<FillMode> fillMode = new JComboBox<>(FillMode.values());
     private final JSpinner fontSize = new JSpinner(new SpinnerNumberModel(24, 6, 500, 2));
     private final JComboBox<String> font = new JComboBox<>(FONTS);
 
@@ -70,14 +74,26 @@ public class ToolPanel extends JPanel {
 
         width = new JSpinner(new SpinnerNumberModel(drawing.style().lineWidth(), 1, 100, 1));
         width.addChangeListener(e -> drawing.setLineWidth((Integer) width.getValue()));
-        fill.setSelected(drawing.style().fill());
-        fill.addActionListener(e -> drawing.setFill(fill.isSelected()));
+        fillMode.setRenderer(new javax.swing.DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(javax.swing.JList<?> list, Object value,
+                    int index, boolean selected, boolean focus) {
+                String text = switch ((FillMode) value) {
+                    case OUTLINE -> "Лише контур";
+                    case FILL -> "Лише заливка";
+                    case BOTH -> "Контур і заливка";
+                };
+                return super.getListCellRendererComponent(list, text, index, selected, focus);
+            }
+        });
+        fillMode.setSelectedItem(drawing.style().fillMode());
+        fillMode.addActionListener(e -> drawing.setFillMode((FillMode) fillMode.getSelectedItem()));
 
         add(Box.vertical(12));
         add(left(new JLabel("Товщина")));
         add(left(width));
         add(Box.vertical(4));
-        add(left(fill));
+        add(left(new JLabel("Фігури")));
+        add(left(fillMode));
 
         font.setSelectedItem(drawing.style().font());
         font.addActionListener(e -> drawing.setFont((String) font.getSelectedItem()));

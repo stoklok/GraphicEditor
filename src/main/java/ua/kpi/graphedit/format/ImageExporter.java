@@ -16,6 +16,18 @@ public abstract class ImageExporter {
 
     protected abstract BufferedImage render();
 
+    public boolean containsTransparency() {
+        BufferedImage img = render();
+        for (int y = 0; y < img.getHeight(); y++) {
+            for (int x = 0; x < img.getWidth(); x++) {
+                if ((img.getRGB(x, y) >>> 24) != 255) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     public byte[] export() {
         return format.encode(render());
     }

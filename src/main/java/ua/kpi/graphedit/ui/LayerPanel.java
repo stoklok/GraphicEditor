@@ -67,11 +67,12 @@ public class LayerPanel extends JPanel {
 
         JButton add = button("+ Шар", this::addRaster);
         JButton renameButton = button("Назва…", this::rename);
-        JButton copy = button("Копія", this::duplicate);
+        JButton copy = button("Дублювати", this::duplicate);
+        JButton merge = button("Злити вниз", this::mergeDown);
         JButton delete = button("Видалити", this::delete);
         JButton up = button("▲ Вище", () -> move(1));
         JButton down = button("▼ Нижче", () -> move(-1));
-        buttons = List.of(add, renameButton, copy, delete, up, down);
+        buttons = List.of(add, renameButton, copy, merge, delete, up, down);
 
         JPanel buttonGrid = new JPanel(new GridLayout(0, 2, 4, 4));
         buttons.forEach(buttonGrid::add);
@@ -110,6 +111,10 @@ public class LayerPanel extends JPanel {
 
     public void duplicate() {
         run(() -> layers.duplicate(layers.activeIndex()));
+    }
+
+    public void mergeDown() {
+        run(() -> layers.mergeDown(layers.activeIndex()));
     }
 
     public void delete() {

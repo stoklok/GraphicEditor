@@ -83,4 +83,26 @@ class ExporterTest {
         BufferedImage jpg = decode(new LayerExporter(top(), new JpegFormat()).export());
         assertFalse(jpg.getColorModel().hasAlpha());
     }
+
+    @Test
+    void jpegQualityChangesFileSizeAndBackgroundIsUsed() throws IOException {
+        BufferedImage noise = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        java.util.Random random = new java.util.Random(1);
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                noise.setRGB(x, y, 0xFF000000 | random.nextInt(0xFFFFFF));
+            }
+        }
+        int high = new JpegFormat(1.0f, 0xFFFFFFFF).encode(noise).length;
+        int low = new JpegFormat(0.1f, 0xFFFFFFFF).encode(noise).length;
+        assertTrue(low < high, "низька якість мала б дати менший файл");
+        assertThrows(IllegalArgumentException.class, () -> new JpegFormat(1.5f, 0));
+
+        BufferedImage transparent = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage jpg = decode(new JpegFormat(1.0f, 0xFFFF0000).encode(transparent));
+        assertTrue(((jpg.getRGB(4, 4) >> 16) & 0xFF) > 200);
+        assertTrue((jpg.getRGB(4, 4) & 0xFF) < 60);
+        BufferedImage bmp = decode(new BmpFormat(0xFF00FF00).encode(transparent));
+        assertEquals(0xFF00FF00, bmp.getRGB(4, 4));
+    }
 }

@@ -10,5 +10,9 @@ public class StyleFactory {
         return cache.computeIfAbsent(new DrawStyle(color, lineWidth, fill, font), s -> s);
     }
 
+    public DrawStyle getStyle(int color, int lineWidth, FillMode mode, String font, int fillColor) {
+        return cache.computeIfAbsent(new DrawStyle(color, lineWidth, mode, font, fillColor), s -> s);
+    }
+
     public int size() { return cache.size(); }
 }
