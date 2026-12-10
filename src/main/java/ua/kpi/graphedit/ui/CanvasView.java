@@ -73,6 +73,12 @@ public class CanvasView extends JComponent {
             viewListener.run();
         });
 
+        bus.subscribe("project.closed", p -> {
+            cancelGesture();
+            invalidateImage();
+            viewListener.run();
+        });
+
         MouseAdapter mouse = new MouseAdapter() {
             @Override public void mousePressed(MouseEvent e) { onPress(e); }
             @Override public void mouseDragged(MouseEvent e) { onDrag(e); }

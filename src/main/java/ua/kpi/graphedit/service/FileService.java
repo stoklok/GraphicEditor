@@ -85,8 +85,8 @@ public class FileService implements IService {
     public Project importAsProject(Path file) throws IOException {
         RasterLayer layer = importer.importLayer(file, baseName(file));
         Project project = projects.createProject(baseName(file), layer.width(), layer.height(), "#FFFFFF");
-        layers.remove(0);
         layers.addLayer(layer);
+        layers.remove(0);
         return project;
     }
 

@@ -40,6 +40,7 @@ public class MainWindow extends JFrame {
     private final Runnable onClose;
 
     private final CanvasView canvas;
+    private final ToolPanel tools;
     private final JScrollPane scroll;
     private final JLabel message = new JLabel(" ");
     private final JLabel position = new JLabel(" ");
@@ -62,6 +63,7 @@ public class MainWindow extends JFrame {
         this.effects = registry.get("EffectService", EffectService.class);
 
         canvas = new CanvasView(projects, layers, drawing, bus);
+        tools = new ToolPanel(canvas, drawing);
         scroll = new JScrollPane(canvas);
         scroll.getVerticalScrollBar().setUnitIncrement(24);
         scroll.getHorizontalScrollBar().setUnitIncrement(24);
@@ -69,6 +71,13 @@ public class MainWindow extends JFrame {
         setJMenuBar(buildMenuBar());
         add(scroll, BorderLayout.CENTER);
         add(buildStatusBar(), BorderLayout.SOUTH);
+
+        JPanel west = new JPanel(new BorderLayout());
+        west.add(tools, BorderLayout.NORTH);
+        west.add(new ColorPalette(drawing), BorderLayout.CENTER);
+        add(west, BorderLayout.WEST);
+        add(new LayerPanel(layers, projects, bus), BorderLayout.EAST);
+
         subscribe();
         refresh();
 
@@ -82,6 +91,8 @@ public class MainWindow extends JFrame {
     }
 
     public CanvasView canvas() { return canvas; }
+
+    public ToolPanel tools() { return tools; }
 
     private JMenuBar buildMenuBar() {
         int mask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
@@ -184,6 +195,10 @@ public class MainWindow extends JFrame {
             refresh();
         });
         bus.subscribe("project.saved", name -> refresh());
+        bus.subscribe("project.closed", name -> {
+            drawing.clearHistory();
+            refresh();
+        });
         bus.subscribe("layer.changed", name -> refresh());
         bus.subscribe("error", text -> show(String.valueOf(text), true));
         canvas.setViewListener(this::refresh);

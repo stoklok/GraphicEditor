@@ -97,6 +97,12 @@ class LayerServiceTest {
     }
 
     @Test
+    void lastLayerCannotBeRemoved() {
+        assertThrows(IllegalArgumentException.class, () -> layers.remove(0));
+        assertEquals(1, layers.layers().size());
+    }
+
+    @Test
     void selectChangesActiveLayer() {
         layers.addRaster("Верх");
         layers.select(0);

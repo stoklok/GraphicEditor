@@ -45,7 +45,13 @@ public class ProjectService implements IService {
         return storage.saveProject(requireCurrent());
     }
 
-    public void close() { current = null; }
+    public void close() {
+        if (current != null) {
+            String name = current.getName();
+            current = null;
+            bus.publish("project.closed", name);
+        }
+    }
 
     public boolean hasCurrent() { return current != null; }
 
@@ -60,7 +66,7 @@ public class ProjectService implements IService {
 
     public void delete(long id) {
         if (current != null && current.getId() == id) {
-            current = null;
+            close();
         }
         storage.deleteProject(id);
     }

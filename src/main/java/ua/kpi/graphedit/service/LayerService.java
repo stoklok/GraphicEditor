@@ -63,7 +63,11 @@ public class LayerService implements IService {
     }
 
     public void remove(int index) {
-        ILayer removed = projects.requireCurrent().removeLayer(checkedIndex(index));
+        checkedIndex(index);
+        if (projects.requireCurrent().getLayers().size() == 1) {
+            throw new IllegalArgumentException("Не можна видалити останній шар проєкту");
+        }
+        ILayer removed = projects.requireCurrent().removeLayer(index);
         if (removed == selected) {
             selected = null;
         }

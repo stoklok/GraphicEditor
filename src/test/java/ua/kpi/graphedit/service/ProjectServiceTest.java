@@ -53,6 +53,18 @@ class ProjectServiceTest {
     }
 
     @Test
+    void closePublishesClosedEventOnce() {
+        EventBus bus = new EventBus();
+        List<Object> events = new ArrayList<>();
+        bus.subscribe("project.closed", events::add);
+        ProjectService service = withoutDb(bus);
+        service.createProject("P", 4, 4, "#FFFFFF");
+        service.close();
+        service.close();
+        assertEquals(List.of("P"), events);
+    }
+
+    @Test
     void createPublishesOpenedEvent() {
         EventBus bus = new EventBus();
         List<Object> events = new ArrayList<>();
