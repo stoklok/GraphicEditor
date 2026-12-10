@@ -77,17 +77,27 @@ public class FileService implements IService {
         bus.publish("file.exported", file.toString());
     }
 
-    public ILayer importAsLayer(Path file) throws IOException {
-        RasterLayer layer = importer.importLayer(file, baseName(file));
+    public RasterLayer readImage(Path file) throws IOException {
+        return importer.importLayer(file, baseName(file));
+    }
+
+    public ILayer addImportedLayer(RasterLayer layer) {
         return layers.addLayer(layer);
     }
 
-    public Project importAsProject(Path file) throws IOException {
-        RasterLayer layer = importer.importLayer(file, baseName(file));
-        Project project = projects.createProject(baseName(file), layer.width(), layer.height(), "#FFFFFF");
-        layers.addLayer(layer);
+    public Project createProjectFromImage(RasterLayer image) {
+        Project project = projects.createProject(image.getName(), image.width(), image.height(), "#FFFFFF");
+        layers.addLayer(image);
         layers.remove(0);
         return project;
+    }
+
+    public ILayer importAsLayer(Path file) throws IOException {
+        return addImportedLayer(readImage(file));
+    }
+
+    public Project importAsProject(Path file) throws IOException {
+        return createProjectFromImage(readImage(file));
     }
 
     private static String baseName(Path file) {

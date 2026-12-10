@@ -25,6 +25,9 @@ public class Main {
     }
 
     private static void start() {
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) ->
+                JOptionPane.showMessageDialog(null, "Непередбачена помилка:\n" + error,
+                        "Графічний редактор", JOptionPane.ERROR_MESSAGE));
         try {
             UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
         } catch (Exception ignored) {
@@ -35,6 +38,13 @@ public class Main {
             DatabaseContext db = new DatabaseContext(dir.resolve("graphedit.db").toString());
 
             EventBus bus = new EventBus();
+            bus.setDispatcher(task -> {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    task.run();
+                } else {
+                    SwingUtilities.invokeLater(task);
+                }
+            });
             ServiceRegistry registry = new ServiceRegistry();
             StorageService storage = new StorageService(db, bus);
             ProjectService projects = new ProjectService(storage, bus);

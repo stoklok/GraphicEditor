@@ -128,7 +128,7 @@ class StorageServiceTest {
         bus.subscribe("project.opened", o -> topics.add("opened:" + o));
         long id = storage.saveProject(sample());
         storage.openProject(id);
-        assertEquals(List.of("saved:Малюнок", "opened:Малюнок"), topics);
+        assertEquals(List.of("saved:Малюнок"), topics);
     }
 
     @Test

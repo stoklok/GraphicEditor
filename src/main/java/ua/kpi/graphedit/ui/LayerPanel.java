@@ -97,6 +97,7 @@ public class LayerPanel extends JPanel {
         add(south, BorderLayout.SOUTH);
 
         bus.subscribe("layer.changed", p -> refresh());
+        bus.subscribe("layer.selected", p -> refresh());
         bus.subscribe("project.opened", p -> refresh());
         bus.subscribe("project.closed", p -> refresh());
         refresh();

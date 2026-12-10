@@ -103,6 +103,17 @@ class FileServiceTest {
     }
 
     @Test
+    void readingImageDoesNotTouchProject() throws IOException {
+        Path file = dir.resolve("only-read.png");
+        files.exportProject(file);
+        var layer = files.readImage(file);
+        assertEquals("only-read", layer.getName());
+        assertEquals(1, layers.layers().size());
+        files.addImportedLayer(layer);
+        assertEquals(2, layers.layers().size());
+    }
+
+    @Test
     void importAsProjectUsesImageSize() throws IOException {
         Path file = dir.resolve("photo.png");
         files.exportProject(file);

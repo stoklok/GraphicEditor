@@ -12,7 +12,7 @@ import java.util.Optional;
 public class ProjectService implements IService {
     private final StorageService storage;
     private final EventBus bus;
-    private Project current;
+    private volatile Project current;
 
     public ProjectService(StorageService storage, EventBus bus) {
         this.storage = storage;
@@ -37,7 +37,10 @@ public class ProjectService implements IService {
 
     public Optional<Project> open(long id) {
         Optional<Project> opened = storage.openProject(id);
-        opened.ifPresent(p -> current = p);
+        opened.ifPresent(p -> {
+            current = p;
+            bus.publish("project.opened", p.getName());
+        });
         return opened;
     }
 

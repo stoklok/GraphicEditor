@@ -40,7 +40,7 @@ public class LayerService implements IService {
 
     public void select(int index) {
         selected = at(index);
-        changed();
+        bus.publish("layer.selected", selected.getName());
     }
 
     public ILayer addRaster(String name) {

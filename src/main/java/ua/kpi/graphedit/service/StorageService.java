@@ -86,7 +86,6 @@ public class StorageService implements IService {
                 project.addLayer(proxy);
             }
         }
-        bus.publish("project.opened", project.getName());
         return Optional.of(project);
     }
 

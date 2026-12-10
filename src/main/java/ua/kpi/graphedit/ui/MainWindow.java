@@ -3,6 +3,7 @@ package ua.kpi.graphedit.ui;
 import ua.kpi.graphedit.db.ProjectRepository.ProjectInfo;
 import ua.kpi.graphedit.effects.EffectType;
 import ua.kpi.graphedit.model.Project;
+import ua.kpi.graphedit.model.RasterLayer;
 import ua.kpi.graphedit.service.DrawingService;
 import ua.kpi.graphedit.service.EffectService;
 import ua.kpi.graphedit.service.FileService;
@@ -28,14 +29,19 @@ import javax.swing.KeyStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
+import java.nio.file.Path;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -67,7 +73,9 @@ public class MainWindow extends JFrame {
     private final JMenuItem undoItem = new JMenuItem();
     private final JMenuItem redoItem = new JMenuItem();
     private final JMenu effectsMenu = new JMenu("Ефекти");
+    private final BackgroundRunner runner;
     private int untitledCounter;
+    private boolean dirty;
 
     public MainWindow(ServiceRegistry registry, EventBus bus, Runnable onClose) {
         super(TITLE);
@@ -80,6 +88,7 @@ public class MainWindow extends JFrame {
         this.effects = registry.get("EffectService", EffectService.class);
         this.files = registry.get("FileService", FileService.class);
 
+        runner = new BackgroundRunner(bus, this::setBusy);
         canvas = new CanvasView(projects, layers, drawing, bus);
         tools = new ToolPanel(canvas, drawing);
         scroll = new JScrollPane(canvas);
@@ -96,13 +105,14 @@ public class MainWindow extends JFrame {
         add(west, BorderLayout.WEST);
         add(new LayerPanel(layers, projects, bus), BorderLayout.EAST);
 
+        setGlassPane(buildGlassPane());
         tools.installHotkeys(getRootPane());
         subscribe();
         refresh();
 
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
-            @Override public void windowClosing(WindowEvent e) { exit(); }
+            @Override public void windowClosing(WindowEvent e) { requestExit(); }
         });
         setMinimumSize(new Dimension(640, 480));
         setSize(1100, 760);
@@ -118,22 +128,23 @@ public class MainWindow extends JFrame {
         JMenuBar bar = new JMenuBar();
 
         JMenu file = new JMenu("Файл");
-        file.add(item("Новий…", KeyStroke.getKeyStroke(KeyEvent.VK_N, mask), this::newProject));
-        file.add(item("Відкрити…", KeyStroke.getKeyStroke(KeyEvent.VK_O, mask), this::openProject));
+        file.add(item("Новий…", KeyStroke.getKeyStroke(KeyEvent.VK_N, mask), () -> guardUnsaved(this::newProject)));
+        file.add(item("Відкрити…", KeyStroke.getKeyStroke(KeyEvent.VK_O, mask), () -> guardUnsaved(this::openProject)));
         configure(saveItem, "Зберегти", KeyStroke.getKeyStroke(KeyEvent.VK_S, mask), this::save);
         file.add(saveItem);
         file.add(item("Видалити проєкт…", null, this::deleteProject));
-        configure(closeItem, "Закрити проєкт", KeyStroke.getKeyStroke(KeyEvent.VK_W, mask), () -> projects.close());
+        configure(closeItem, "Закрити проєкт", KeyStroke.getKeyStroke(KeyEvent.VK_W, mask),
+                () -> guardUnsaved(projects::close));
         file.add(closeItem);
         file.addSeparator();
         file.add(item("Відкрити зображення як проєкт…", KeyStroke.getKeyStroke(KeyEvent.VK_O, mask | InputEvent.SHIFT_DOWN_MASK),
-                this::openImageAsProject));
+                () -> guardUnsaved(this::openImageAsProject)));
         configure(importItem, "Імпорт зображення як шар…", KeyStroke.getKeyStroke(KeyEvent.VK_I, mask), this::importAsLayer);
         file.add(importItem);
         configure(exportItem, "Експорт…", KeyStroke.getKeyStroke(KeyEvent.VK_E, mask), this::export);
         file.add(exportItem);
         file.addSeparator();
-        file.add(item("Вийти", KeyStroke.getKeyStroke(KeyEvent.VK_Q, mask), this::exit));
+        file.add(item("Вийти", KeyStroke.getKeyStroke(KeyEvent.VK_Q, mask), this::requestExit));
         bar.add(file);
 
         JMenu edit = new JMenu("Редагування");
@@ -170,7 +181,11 @@ public class MainWindow extends JFrame {
 
     private void configure(JMenuItem item, String text, KeyStroke key, Runnable action) {
         item.setAction(new AbstractAction(text) {
-            @Override public void actionPerformed(ActionEvent e) { action.run(); }
+            @Override public void actionPerformed(ActionEvent e) {
+                if (!runner.isBusy()) {
+                    action.run();
+                }
+            }
         });
         if (key != null) {
             item.setAccelerator(key);
@@ -208,11 +223,12 @@ public class MainWindow extends JFrame {
     }
 
     private void openProject() {
-        run(() -> chooseProject("Відкрити проєкт").ifPresent(info -> {
-            if (projects.open(info.id()).isEmpty()) {
-                show("Проєкт «" + info.name() + "» не знайдено", true);
-            }
-        }));
+        run(() -> chooseProject("Відкрити проєкт").ifPresent(info ->
+                background("Відкриття проєкту «" + info.name() + "»", () -> projects.open(info.id()), opened -> {
+                    if (opened.isEmpty()) {
+                        show("Проєкт «" + info.name() + "» не знайдено", true);
+                    }
+                })));
     }
 
     private void deleteProject() {
@@ -250,51 +266,106 @@ public class MainWindow extends JFrame {
     }
 
     private void openImageAsProject() {
-        ExportDialog.chooseImage(this, "Відкрити зображення").ifPresent(file -> run(() -> {
-            try {
-                files.importAsProject(file);
-            } catch (IOException e) {
-                throw new IllegalStateException("Не вдалося відкрити зображення: " + e.getMessage(), e);
-            }
-        }));
+        ExportDialog.chooseImage(this, "Відкрити зображення").ifPresent(file ->
+                background("Читання зображення", () -> readImage(file),
+                        image -> run(() -> files.createProjectFromImage(image))));
     }
 
     private void importAsLayer() {
-        ExportDialog.chooseImage(this, "Імпорт зображення як шар").ifPresent(file -> run(() -> {
-            try {
-                files.importAsLayer(file);
-                show("Зображення додано як новий шар", false);
-            } catch (IOException e) {
-                throw new IllegalStateException("Не вдалося імпортувати зображення: " + e.getMessage(), e);
-            }
-        }));
+        ExportDialog.chooseImage(this, "Імпорт зображення як шар").ifPresent(file ->
+                background("Читання зображення", () -> readImage(file), image -> run(() -> {
+                    files.addImportedLayer(image);
+                    show("Зображення додано як новий шар", false);
+                })));
+    }
+
+    private RasterLayer readImage(Path file) {
+        try {
+            return files.readImage(file);
+        } catch (IOException e) {
+            throw new IllegalStateException("Не вдалося відкрити зображення: " + e.getMessage(), e);
+        }
     }
 
     private void export() {
         String defaultName = projects.requireCurrent().getName();
-        ExportDialog.ask(this, defaultName).ifPresent(r -> run(() -> {
-            try {
-                if (r.layerOnly()) {
-                    files.exportLayer(r.file(), layers.activeIndex(), FileService.formatByName(r.format()));
-                } else {
-                    files.exportProject(r.file(), FileService.formatByName(r.format()));
+        ExportDialog.ask(this, defaultName).ifPresent(r -> {
+            int layerIndex = layers.activeIndex();
+            background("Експорт", () -> {
+                try {
+                    if (r.layerOnly()) {
+                        files.exportLayer(r.file(), layerIndex, FileService.formatByName(r.format()));
+                    } else {
+                        files.exportProject(r.file(), FileService.formatByName(r.format()));
+                    }
+                    return r.file();
+                } catch (IOException e) {
+                    throw new IllegalStateException("Не вдалося записати файл: " + e.getMessage(), e);
                 }
-                show("Експортовано: " + r.file(), false);
-            } catch (IOException e) {
-                throw new IllegalStateException("Не вдалося записати файл: " + e.getMessage(), e);
-            }
-        }));
+            }, file -> show("Експортовано: " + file, false));
+        });
     }
 
     private void save() {
-        run(() -> {
-            projects.save();
+        saveThen(() -> { });
+    }
+
+    private void saveThen(Runnable next) {
+        background("Збереження", () -> projects.save(), id -> {
             show("Проєкт збережено", false);
+            next.run();
         });
+    }
+
+    private void guardUnsaved(Runnable action) {
+        if (!projects.hasCurrent() || !dirty) {
+            action.run();
+            return;
+        }
+        Object[] options = {"Зберегти", "Не зберігати", "Скасувати"};
+        int answer = JOptionPane.showOptionDialog(this,
+                "У проєкті «" + projects.requireCurrent().getName() + "» є незбережені зміни.",
+                "Незбережені зміни", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+                null, options, options[0]);
+        if (answer == 0) {
+            saveThen(action);
+        } else if (answer == 1) {
+            action.run();
+        }
+    }
+
+    private <T> void background(String label, Callable<T> work, Consumer<T> onDone) {
+        if (runner.run(work, onDone)) {
+            show(label + "…", false);
+        }
+    }
+
+    private void setBusy(boolean busy) {
+        getGlassPane().setVisible(busy);
+        refresh();
+    }
+
+    private JPanel buildGlassPane() {
+        JPanel glass = new JPanel();
+        glass.setOpaque(false);
+        glass.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        MouseAdapter swallow = new MouseAdapter() { };
+        glass.addMouseListener(swallow);
+        glass.addMouseMotionListener(swallow);
+        glass.addMouseWheelListener(swallow);
+        return glass;
     }
 
     private void applyEffect(EffectType type) {
         run(() -> effects.apply(type));
+    }
+
+    private void requestExit() {
+        if (runner.isBusy()) {
+            show("Дочекайтеся завершення поточної операції", true);
+            return;
+        }
+        guardUnsaved(this::exit);
     }
 
     private void exit() {
@@ -313,16 +384,24 @@ public class MainWindow extends JFrame {
 
     private void subscribe() {
         bus.subscribe("project.opened", name -> {
+            dirty = false;
             drawing.clearHistory();
             show("Відкрито проєкт «" + name + "»", false);
             refresh();
         });
-        bus.subscribe("project.saved", name -> refresh());
+        bus.subscribe("project.saved", name -> {
+            dirty = false;
+            refresh();
+        });
         bus.subscribe("project.closed", name -> {
+            dirty = false;
             drawing.clearHistory();
             refresh();
         });
-        bus.subscribe("layer.changed", name -> refresh());
+        bus.subscribe("layer.changed", name -> {
+            dirty = true;
+            refresh();
+        });
         bus.subscribe("error", text -> show(String.valueOf(text), true));
         canvas.setViewListener(this::refresh);
         canvas.setHoverListener(p -> position.setText(p.x + ", " + p.y));
@@ -344,7 +423,7 @@ public class MainWindow extends JFrame {
         redoItem.setEnabled(drawing.canRedo());
         if (open) {
             Project p = projects.requireCurrent();
-            setTitle(p.getName() + " — " + TITLE);
+            setTitle((dirty ? "* " : "") + p.getName() + " — " + TITLE);
             info.setText(p.getWidth() + " × " + p.getHeight() + "   " + Math.round(canvas.getZoom() * 100) + "%");
         } else {
             setTitle(TITLE);

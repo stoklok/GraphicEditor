@@ -105,8 +105,13 @@ class LayerServiceTest {
     @Test
     void selectChangesActiveLayer() {
         layers.addRaster("Верх");
+        int changesBefore = changes.size();
+        List<Object> selected = new ArrayList<>();
+        bus.subscribe("layer.selected", selected::add);
         layers.select(0);
         assertEquals("Фон", layers.active().getName());
+        assertEquals(changesBefore, changes.size());
+        assertEquals(List.of("Фон"), selected);
     }
 
     @Test

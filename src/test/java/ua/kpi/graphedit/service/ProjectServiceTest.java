@@ -91,7 +91,11 @@ class ProjectServiceTest {
             assertTrue(id > 0);
 
             service.close();
+            List<Object> opened = new ArrayList<>();
+            bus.subscribe("project.opened", opened::add);
             Project reopened = service.open(id).orElseThrow();
+            assertEquals(List.of("Збережений"), opened);
+            assertSame(reopened, service.requireCurrent());
             assertEquals("Збережений", reopened.getName());
             assertEquals(0xFFFF0000, reopened.getLayers().get(0).getPixel(0, 0));
             assertEquals(1, service.list().size());
