@@ -66,12 +66,12 @@ public class LayerPanel extends JPanel {
         add(new JScrollPane(list), BorderLayout.CENTER);
 
         JButton add = button("+ Шар", this::addRaster);
-        JButton addText = button("+ Текст", this::addText);
+        JButton renameButton = button("Назва…", this::rename);
         JButton copy = button("Копія", this::duplicate);
         JButton delete = button("Видалити", this::delete);
         JButton up = button("▲ Вище", () -> move(1));
         JButton down = button("▼ Нижче", () -> move(-1));
-        buttons = List.of(add, addText, copy, delete, up, down);
+        buttons = List.of(add, renameButton, copy, delete, up, down);
 
         JPanel buttonGrid = new JPanel(new GridLayout(0, 2, 4, 4));
         buttons.forEach(buttonGrid::add);
@@ -106,13 +106,6 @@ public class LayerPanel extends JPanel {
 
     public void addRaster() {
         run(() -> layers.addRaster("Шар " + (layers.layers().size() + 1)));
-    }
-
-    public void addText() {
-        String text = JOptionPane.showInputDialog(this, "Текст шару:", "Текстовий шар", JOptionPane.PLAIN_MESSAGE);
-        if (text != null) {
-            run(() -> layers.addText("Текст " + (layers.layers().size() + 1), text));
-        }
     }
 
     public void duplicate() {
