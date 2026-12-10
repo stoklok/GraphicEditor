@@ -114,6 +114,7 @@ public class MainWindow extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent e) { requestExit(); }
         });
+        setIconImages(Icons.appIcons());
         setMinimumSize(new Dimension(640, 480));
         setSize(1100, 760);
         setLocationRelativeTo(null);

@@ -56,7 +56,9 @@ public class ToolPanel extends JPanel {
         JPanel grid = new JPanel(new GridLayout(0, 1, 0, 4));
         ButtonGroup group = new ButtonGroup();
         for (Map.Entry<String, String> tool : TOOLS.entrySet()) {
-            JToggleButton button = new JToggleButton(tool.getValue());
+            JToggleButton button = new JToggleButton(tool.getValue(), Icons.tool(tool.getKey()));
+            button.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
+            button.setIconTextGap(8);
             button.setToolTipText(tool.getValue() + " (" + java.awt.event.KeyEvent.getKeyText(HOTKEYS.get(tool.getKey())) + ")");
             button.addActionListener(e -> select(tool.getKey()));
             group.add(button);
@@ -91,7 +93,7 @@ public class ToolPanel extends JPanel {
         add(left(fontSize));
 
         select(DrawingService.PENCIL);
-        setPreferredSize(new Dimension(150, getPreferredSize().height));
+        setPreferredSize(new Dimension(184, getPreferredSize().height));
     }
 
     public void select(String tool) {
